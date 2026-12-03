@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#1a1d24" />
+  <meta name="theme-color" content="#14171d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Chess Coach & Top-3 Analyzer</title>
@@ -18,11 +18,11 @@
       --accent: #3b82f6;
       --green: #22c55e;
       --amber: #f59e0b;
+      --red: #ef4444;
       --sq-light: #f0d9b5;
       --sq-dark: #b58863;
       --sq-sel: rgba(255, 235, 59, 0.55);
       --sq-last: rgba(155, 199, 0, 0.45);
-      --sq-hint: rgba(34, 197, 94, 0.45);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -46,21 +46,21 @@
       font-size: 11px; padding: 3px 8px; border-radius: 999px;
       background: var(--panel-alt); color: var(--green); font-weight: 600;
     }
-    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .tab-btn {
-      padding: 9px; border: none; border-radius: 10px; background: var(--panel);
-      color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer;
-    }
-    .tab-btn.active { background: var(--accent); color: #fff; }
+    .badge.sf-fallback { color: var(--amber); }
     .controls {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
     }
-    select, button.ctrl {
+    .controls-secondary {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    }
+    select, button.ctrl, input.field {
       background: var(--panel); color: var(--text); border: 1px solid #334155;
       border-radius: 9px; padding: 8px 6px; font-size: 12px; font-weight: 600;
       cursor: pointer; width: 100%;
     }
+    input.field { cursor: text; font-weight: 400; padding: 8px 10px; }
     button.ctrl:active { transform: scale(0.97); }
+    button.ctrl.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     .board-wrap {
       position: relative; width: 100%; aspect-ratio: 1 / 1;
       border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
@@ -70,23 +70,23 @@
       display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
       width: 100%; height: 100%;
     }
-    .sq {
+    .square {
       position: relative; display: flex; align-items: center; justify-content: center;
       font-size: clamp(28px, 9.5vw, 44px); cursor: pointer; line-height: 1;
     }
-    .sq.light { background: var(--sq-light); }
-    .sq.dark { background: var(--sq-dark); }
-    .sq.last::after {
+    .square.light { background: var(--sq-light); }
+    .square.dark { background: var(--sq-dark); }
+    .square.last-move::after {
       content: ""; position: absolute; inset: 0; background: var(--sq-last); pointer-events: none;
     }
-    .sq.selected::after {
+    .square.selected::after {
       content: ""; position: absolute; inset: 0; background: var(--sq-sel); pointer-events: none;
     }
-    .sq.legal::before {
+    .square.legal-target::before {
       content: ""; width: 28%; height: 28%; border-radius: 50%;
       background: rgba(15, 23, 42, 0.35); z-index: 2; pointer-events: none;
     }
-    .sq.legal.capture::before {
+    .square.legal-target.has-piece::before {
       width: 82%; height: 82%; background: transparent;
       border: 4px solid rgba(15, 23, 42, 0.38);
     }
@@ -94,21 +94,21 @@
       position: relative; z-index: 3; pointer-events: none;
       font-family: "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", sans-serif;
     }
-    .piece.w {
+    .piece.white-piece {
       color: #ffffff;
       text-shadow: -1.2px -1.2px 0 #111, 1.2px -1.2px 0 #111, -1.2px 1.2px 0 #111, 1.2px 1.2px 0 #111, 0 2px 3px rgba(0,0,0,0.4);
     }
-    .piece.b {
+    .piece.black-piece {
       color: #111827;
       text-shadow: 0 0 1.5px rgba(255,255,255,0.65);
     }
-    .coord {
+    .coord-file, .coord-rank {
       position: absolute; font-size: 9px; font-weight: 700; opacity: 0.75; pointer-events: none; z-index: 2;
     }
-    .coord.file { bottom: 2px; right: 3px; }
-    .coord.rank { top: 2px; left: 3px; }
-    .sq.light .coord { color: #8c6239; }
-    .sq.dark .coord { color: #f0d9b5; }
+    .coord-file { bottom: 2px; right: 3px; }
+    .coord-rank { top: 2px; left: 3px; }
+    .square.light .coord-file, .square.light .coord-rank { color: #8c6239; }
+    .square.dark .coord-file, .square.dark .coord-rank { color: #f0d9b5; }
     svg.arrows {
       position: absolute; inset: 0; width: 100%; height: 100%;
       pointer-events: none; z-index: 4;
@@ -122,16 +122,16 @@
       font-size: 13px; font-weight: 600;
     }
     .moves-list { display: flex; flex-direction: column; gap: 6px; }
-    .move-item {
+    .hint-card {
       display: flex; justify-content: space-between; align-items: center;
       background: var(--panel-alt); padding: 8px 10px; border-radius: 8px;
-      border-left: 4px solid var(--accent); cursor: pointer; font-size: 13px;
+      cursor: pointer; font-size: 13px; gap: 8px;
     }
-    .move-item.rank-1 { border-left-color: #22c55e; }
-    .move-item.rank-2 { border-left-color: #3b82f6; }
-    .move-item.rank-3 { border-left-color: #f59e0b; }
-    .move-score {
-      font-family: monospace; font-size: 12px; padding: 2px 6px;
+    .rank-pill {
+      font-size: 11px; font-weight: 700; color: #fff; padding: 2px 7px; border-radius: 6px;
+    }
+    .eval-tag {
+      font-family: monospace; font-size: 12px; padding: 2px 6px; margin-left: auto;
       border-radius: 6px; background: #14171d; color: #e2e8f0;
     }
     .trainer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -139,733 +139,117 @@
       background: var(--panel-alt); padding: 10px; border-radius: 8px;
       font-size: 13px; line-height: 1.4; border-left: 3px solid var(--green);
     }
+    .prev-note { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+    .error-text { color: #fca5a5; }
     .hidden { display: none !important; }
-    .promo-modal {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
-      display: flex; align-items: center; justify-content: center; z-index: 20;
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px;
     }
-    .promo-box {
+    .modal-box {
       background: var(--panel); padding: 16px; border-radius: 12px;
-      display: flex; gap: 12px;
+      width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 10px;
     }
+    .modal-box h3 { margin: 0; font-size: 15px; }
+    .promo-choices { display: flex; justify-content: center; gap: 12px; }
     .promo-btn {
-      font-size: 36px; width: 54px; height: 54px; border-radius: 10px;
+      font-size: 36px; width: 56px; height: 56px; border-radius: 10px;
       border: 1px solid #475569; background: var(--panel-alt); cursor: pointer;
     }
     textarea.pgn-input {
       width: 100%; background: #14171d; color: var(--text); border: 1px solid #334155;
-      border-radius: 8px; padding: 8px; font-size: 12px; min-height: 54px;
+      border-radius: 8px; padding: 8px; font-size: 12px; min-height: 76px; resize: vertical;
     }
+    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   </style>
 </head>
 <body>
   <div class="app">
     <header>
       <h1>♔ Chess Coach & Top-3</h1>
-      <span id="engineBadge" class="badge">Engine Ready</span>
+      <span id="engine-status" class="badge">Engine: Loading...</span>
     </header>
 
-    <div class="tabs">
-      <button id="tabPlay" class="tab-btn active" onclick="setTab('play')">Play & Top 3</button>
-      <button id="tabTrain" class="tab-btn" onclick="setTab('train')">Opening Trainer</button>
-    </div>
-
     <div class="controls">
-      <select id="sideSelect" onchange="onSideChange()" title="Play As">
-        <option value="w">Play White</option>
+      <select id="app-mode" title="App Mode">
+        <option value="play" selected>Play & Top 3</option>
+        <option value="learn">Trainer: Guided</option>
+        <option value="drill">Trainer: Drill</option>
+      </select>
+      <select id="player-color" title="Play As">
+        <option value="w" selected>Play White</option>
         <option value="b">Play Black</option>
       </select>
-      <select id="eloSelect" onchange="onEloChange()" title="AI Estimated ELO">
+      <select id="elo-select" title="AI Estimated ELO">
         <option value="800">800 ELO</option>
         <option value="1100">1100 ELO</option>
         <option value="1400" selected>1400 ELO</option>
         <option value="1750">1750 ELO</option>
         <option value="2100">2100 ELO</option>
-        <option value="2600">2600+ ELO</option>
+        <option value="2800">2800+ ELO</option>
       </select>
-      <button class="ctrl" onclick="flipBoard()">⇅ Flip</button>
-      <button class="ctrl" onclick="undoMove()">↶ Undo</button>
+    </div>
+
+    <div class="controls-secondary">
+      <button id="btn-flip" class="ctrl">⇅ Flip</button>
+      <button id="btn-undo" class="ctrl">↶ Undo</button>
+      <button id="btn-new-game" class="ctrl">New Game</button>
     </div>
 
     <div class="board-wrap">
-      <div id="board" class="board"></div>
-      <svg id="arrowSvg" class="arrows" viewBox="0 0 800 800"></svg>
+      <div id="chessboard" class="board"></div>
+      <svg id="arrow-layer" class="arrows" viewBox="0 0 100 100"></svg>
     </div>
 
-    <div id="playPanel" class="card">
+    <div id="trainer-panel" class="card hidden">
+      <div class="trainer-row">
+        <select id="opening-select" title="Select Opening"></select>
+        <select id="variation-select" title="Select Line"></select>
+      </div>
+      <div class="trainer-row">
+        <button id="btn-restart-line" class="ctrl">↻ Restart Line</button>
+        <button id="btn-open-pgn" class="ctrl">+ Import PGN</button>
+      </div>
+      <div id="coach-note" class="coach-box">Select an opening line to begin training.</div>
+    </div>
+
+    <div class="card">
       <div class="status-bar">
-        <span id="statusText">White to move</span>
-        <button class="ctrl" style="width:auto;padding:5px 10px;" onclick="resetGame()">New Game</button>
+        <span id="game-status">White to move</span>
       </div>
-      <div id="topMoves" class="moves-list"></div>
-    </div>
-
-    <div id="trainPanel" class="card hidden">
-      <div class="trainer-row">
-        <select id="openingSelect" onchange="onOpeningChange()"></select>
-        <select id="lineSelect" onchange="startOpeningLine()"></select>
-      </div>
-      <div class="trainer-row">
-        <select id="trainModeSelect" onchange="startOpeningLine()">
-          <option value="guide">Guided Walkthrough (Arrows)</option>
-          <option value="drill">Memory Drill (No Arrows)</option>
-        </select>
-        <button class="ctrl" onclick="startOpeningLine()">↻ Restart Line</button>
-      </div>
-      <div id="coachNote" class="coach-box">Select an opening line to begin training.</div>
-      <details>
-        <summary style="font-size:12px;color:var(--muted);cursor:pointer;">+ Import Custom PGN Line</summary>
-        <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
-          <input id="customName" placeholder="Opening Name (e.g. Stafford Gambit)" style="background:#14171d;color:#fff;border:1px solid #334155;border-radius:6px;padding:6px;font-size:12px;" />
-          <select id="customSide" style="padding:6px;">
-            <option value="white">You Play White</option>
-            <option value="black">You Play Black</option>
-          </select>
-          <textarea id="customMoves" class="pgn-input" placeholder="Enter moves e.g. e4 e5 Nf3 Nf6 Nxe5 Nc6"></textarea>
-          <button class="ctrl" onclick="importCustomLine()">Save Custom Line</button>
-        </div>
-      </details>
+      <div id="top-moves-list" class="moves-list"></div>
     </div>
   </div>
 
-  <div id="promoModal" class="promo-modal hidden">
-    <div class="promo-box" id="promoChoices"></div>
+  <div id="promo-modal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 style="text-align:center;">Choose Promotion Piece</h3>
+      <div id="promo-choices" class="promo-choices"></div>
+    </div>
+  </div>
+
+  <div id="pgn-modal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3>Import Custom Opening Line</h3>
+      <input id="pgn-title" class="field" placeholder="Opening Name (e.g. Stafford Gambit)" />
+      <select id="pgn-side">
+        <option value="white">You Play White</option>
+        <option value="black">You Play Black</option>
+      </select>
+      <textarea id="pgn-text" class="pgn-input" placeholder="Enter SAN moves e.g. 1. e4 e5 2. Nf3 Nc6"></textarea>
+      <div class="modal-actions">
+        <button id="btn-close-pgn" class="ctrl">Cancel</button>
+        <button id="btn-save-pgn" class="ctrl primary">Save Line</button>
+      </div>
+    </div>
   </div>
 
   <script src="openings.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="app.js"></script>
   <script>
-    const UNICODE = {
-      w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
-      b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
-    };
-
-    let game = new Chess();
-    let playerColor = 'w';
-    let flipped = false;
-    let selectedSq = null;
-    let legalTargets = [];
-    let activeTab = 'play';
-    let topSuggestions = [];
-    let pendingPromo = null;
-
-    // Trainer state
-    let currentLine = null;
-    let lineStep = 0;
-
-    // Stockfish worker + fallback
-    let sfWorker = null;
-    let sfReady = false;
-    let sfLines = {};
-    let sfExpectedTurn = 'w';
-
-    function initEngine() {
-      try {
-        sfWorker = new Worker('stockfish-19-lite-single.js');
-        sfWorker.onmessage = (e) => {
-          const msg = typeof e.data === 'string' ? e.data : '';
-          if (msg === 'uciok') {
-            sfWorker.postMessage('setoption name MultiPV value 3');
-            sfWorker.postMessage('isready');
-          } else if (msg === 'readyok') {
-            sfReady = true;
-            document.getElementById('engineBadge').textContent = 'Stockfish 19 Lite';
-            analyzePosition();
-          } else if (msg.startsWith('info ') && msg.includes(' pv ') && msg.includes('multipv')) {
-            if (game.turn() !== sfExpectedTurn) return;
-            const mpvMatch = msg.match(/multipv (\d+)/);
-            const scoreMatch = msg.match(/score (cp|mate) (-?\d+)/);
-            const pvMatch = msg.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/);
-            if (mpvMatch && scoreMatch && pvMatch) {
-              const idx = parseInt(mpvMatch[1], 10);
-              const type = scoreMatch[1];
-              let val = parseInt(scoreMatch[2], 10);
-              if (game.turn() === 'b') val = -val;
-              const uci = pvMatch[1];
-              sfLines[idx] = {
-                from: uci.slice(0, 2),
-                to: uci.slice(2, 4),
-                promo: uci[4] || 'q',
-                uci,
-                scoreText: type === 'mate' ? `M${Math.abs(val)}` : (val >= 0 ? `+${(val / 100).toFixed(1)}` : (val / 100).toFixed(1)),
-                rawScore: type === 'mate' ? (val > 0 ? 9999 : -9999) : val
-              };
-              renderTop3FromSf();
-            }
-          } else if (msg.startsWith('bestmove')) {
-            if (activeTab === 'play' && game.turn() !== playerColor && !game.game_over()) {
-              const m = msg.split(' ')[1];
-              if (m && m !== '(none)') {
-                game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] || 'q' });
-                afterMove();
-              }
-            }
-          }
-        };
-        sfWorker.onerror = () => {
-          sfReady = false;
-          document.getElementById('engineBadge').textContent = 'Built-in Engine';
-        };
-        sfWorker.postMessage('uci');
-      } catch (err) {
-        sfReady = false;
-        document.getElementById('engineBadge').textContent = 'Built-in Engine';
-      }
-    }
-
-    function renderTop3FromSf() {
-      const list = [sfLines[1], sfLines[2], sfLines[3]].filter(Boolean);
-      const tempGame = new Chess(game.fen());
-      topSuggestions = list.map(item => {
-        const g = new Chess(tempGame.fen());
-        const mv = g.move({ from: item.from, to: item.to, promotion: item.promo });
-        return {
-          from: item.from,
-          to: item.to,
-          promo: item.promo,
-          san: mv ? mv.san : item.uci,
-          scoreText: item.scoreText
-        };
-      });
-      renderSuggestionsUI();
-      drawArrows();
-    }
-
-    // Fallback minimax evaluator
-    const VALS = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
-    function evalBoard(ch) {
-      const b = ch.board();
-      let score = 0;
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const p = b[r][c];
-          if (!p) continue;
-          const centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
-          const v = VALS[p.type] + (p.type !== 'k' ? centerBonus : 0);
-          score += p.color === 'w' ? v : -v;
-        }
-      }
-      return score;
-    }
-
-    function minimax(ch, depth, alpha, beta, maxing) {
-      if (depth === 0 || ch.game_over()) return evalBoard(ch);
-      const moves = ch.moves({ verbose: true });
-      if (maxing) {
-        let best = -999999;
-        for (const m of moves) {
-          ch.move(m);
-          best = Math.max(best, minimax(ch, depth - 1, alpha, beta, false));
-          ch.undo();
-          alpha = Math.max(alpha, best);
-          if (beta <= alpha) break;
-        }
-        return best;
-      } else {
-        let best = 999999;
-        for (const m of moves) {
-          ch.move(m);
-          best = Math.min(best, minimax(ch, depth - 1, alpha, beta, true));
-          ch.undo();
-          beta = Math.min(beta, best);
-          if (beta <= alpha) break;
-        }
-        return best;
-      }
-    }
-
-    function fallbackAnalyze() {
-      const moves = game.moves({ verbose: true });
-      if (!moves.length) {
-        topSuggestions = [];
-        renderSuggestionsUI();
-        drawArrows();
-        return;
-      }
-      const isWhite = game.turn() === 'w';
-      const scored = moves.map(m => {
-        game.move(m);
-        const s = minimax(game, 1, -999999, 999999, !isWhite);
-        game.undo();
-        return { ...m, score: s };
-      });
-      scored.sort((a, b) => isWhite ? b.score - a.score : a.score - b.score);
-      topSuggestions = scored.slice(0, 3).map(m => ({
-        from: m.from,
-        to: m.to,
-        promo: m.promotion || 'q',
-        san: m.san,
-        scoreText: (m.score >= 0 ? `+${(m.score / 100).toFixed(1)}` : (m.score / 100).toFixed(1))
-      }));
-      renderSuggestionsUI();
-      drawArrows();
-    }
-
-    function analyzePosition() {
-      if (game.game_over()) {
-        topSuggestions = [];
-        renderSuggestionsUI();
-        drawArrows();
-        return;
-      }
-      if (activeTab === 'train') {
-        topSuggestions = [];
-        drawArrows();
-        return;
-      }
-      if (sfReady && sfWorker) {
-        sfLines = {};
-        sfExpectedTurn = game.turn();
-        const elo = parseInt(document.getElementById('eloSelect').value, 10);
-        sfWorker.postMessage('stop');
-        if (elo < 2500) {
-          sfWorker.postMessage('setoption name UCI_LimitStrength value true');
-          sfWorker.postMessage(`setoption name UCI_Elo value ${Math.max(1320, elo)}`);
-        } else {
-          sfWorker.postMessage('setoption name UCI_LimitStrength value false');
-        }
-        sfWorker.postMessage(`position fen ${game.fen()}`);
-        const depth = elo <= 1100 ? 6 : elo <= 1750 ? 10 : 13;
-        sfWorker.postMessage(`go depth ${depth}`);
-      } else {
-        fallbackAnalyze();
-        if (activeTab === 'play' && game.turn() !== playerColor && !game.game_over()) {
-          setTimeout(() => {
-            const elo = parseInt(document.getElementById('eloSelect').value, 10);
-            const pickIdx = elo <= 900 && topSuggestions.length > 1 ? Math.floor(Math.random() * Math.min(3, topSuggestions.length)) : 0;
-            const chosen = topSuggestions[pickIdx];
-            if (chosen) {
-              game.move({ from: chosen.from, to: chosen.to, promotion: chosen.promo });
-              afterMove();
-            }
-          }, 300);
-        }
-      }
-    }
-
-    function renderBoard() {
-      const boardEl = document.getElementById('board');
-      boardEl.innerHTML = '';
-      const b = game.board();
-      const hist = game.history({ verbose: true });
-      const lastMove = hist[hist.length - 1];
-
-      for (let rIdx = 0; rIdx < 8; rIdx++) {
-        for (let cIdx = 0; cIdx < 8; cIdx++) {
-          const r = flipped ? 7 - rIdx : rIdx;
-          const c = flipped ? 7 - cIdx : cIdx;
-          const file = String.fromCharCode(97 + c);
-          const rank = 8 - r;
-          const sqName = `${file}${rank}`;
-          const isLight = (r + c) % 2 === 0;
-
-          const sqEl = document.createElement('div');
-          sqEl.className = `sq ${isLight ? 'light' : 'dark'}`;
-          if (selectedSq === sqName) sqEl.classList.add('selected');
-          if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) sqEl.classList.add('last');
-          if (legalTargets.includes(sqName)) {
-            sqEl.classList.add('legal');
-            if (b[r][c]) sqEl.classList.add('capture');
-          }
-
-          if (cIdx === 0) {
-            const rk = document.createElement('span');
-            rk.className = 'coord rank';
-            rk.textContent = rank;
-            sqEl.appendChild(rk);
-          }
-          if (rIdx === 7) {
-            const fl = document.createElement('span');
-            fl.className = 'coord file';
-            fl.textContent = file;
-            sqEl.appendChild(fl);
-          }
-
-          const piece = b[r][c];
-          if (piece) {
-            const pEl = document.createElement('span');
-            pEl.className = `piece ${piece.color}`;
-            pEl.textContent = UNICODE[piece.color][piece.type];
-            sqEl.appendChild(pEl);
-          }
-
-          sqEl.onclick = () => onSquareClick(sqName);
-          boardEl.appendChild(sqEl);
-        }
-      }
-      drawArrows();
-    }
-
-    function sqToCoords(sq) {
-      const file = sq.charCodeAt(0) - 97;
-      const rank = 8 - parseInt(sq[1], 10);
-      const col = flipped ? 7 - file : file;
-      const row = flipped ? 7 - rank : rank;
-      return { x: col * 100 + 50, y: row * 100 + 50 };
-    }
-
-    function drawArrows() {
-      const svg = document.getElementById('arrowSvg');
-      svg.innerHTML = '';
-      let arrowsToDraw = [];
-
-      if (activeTab === 'play') {
-        const colors = ['#22c55e', '#3b82f6', '#f59e0b'];
-        arrowsToDraw = topSuggestions.map((m, i) => ({
-          from: m.from, to: m.to, color: colors[i] || '#3b82f6', opacity: i === 0 ? 0.88 : 0.65
-        }));
-      } else if (activeTab === 'train' && currentLine && lineStep < currentLine.steps.length) {
-        const mode = document.getElementById('trainModeSelect').value;
-        const step = currentLine.steps[lineStep];
-        const expectedSide = currentLine.side === 'black' ? 'b' : 'w';
-        if (mode === 'guide' && game.turn() === expectedSide && step.from && step.to) {
-          arrowsToDraw = [{ from: step.from, to: step.to, color: '#22c55e', opacity: 0.9 }];
-        }
-      }
-
-      arrowsToDraw.forEach((ar, idx) => {
-        const p1 = sqToCoords(ar.from);
-        const p2 = sqToCoords(ar.to);
-        const dx = p2.x - p1.x;
-        const dy = p2.y - p1.y;
-        const len = Math.hypot(dx, dy);
-        if (len < 1) return;
-        const ux = dx / len;
-        const uy = dy / len;
-        const startX = p1.x + ux * 18;
-        const startY = p1.y + uy * 18;
-        const endX = p2.x - ux * 26;
-        const endY = p2.y - uy * 26;
-
-        const markerId = `ah-${idx}`;
-        const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-        const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
-        marker.setAttribute('id', markerId);
-        marker.setAttribute('markerWidth', '4');
-        marker.setAttribute('markerHeight', '4');
-        marker.setAttribute('refX', '2.2');
-        marker.setAttribute('refY', '2');
-        marker.setAttribute('orient', 'auto');
-        const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-        poly.setAttribute('points', '0 0, 4 2, 0 4');
-        poly.setAttribute('fill', ar.color);
-        marker.appendChild(poly);
-        defs.appendChild(marker);
-        svg.appendChild(defs);
-
-        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        line.setAttribute('x1', startX);
-        line.setAttribute('y1', startY);
-        line.setAttribute('x2', endX);
-        line.setAttribute('y2', endY);
-        line.setAttribute('stroke', ar.color);
-        line.setAttribute('stroke-width', idx === 0 ? '14' : '10');
-        line.setAttribute('stroke-linecap', 'round');
-        line.setAttribute('opacity', ar.opacity);
-        line.setAttribute('marker-end', `url(#${markerId})`);
-        svg.appendChild(line);
-      });
-    }
-
-    function onSquareClick(sq) {
-      if (game.game_over()) return;
-      if (activeTab === 'play' && game.turn() !== playerColor) return;
-      if (activeTab === 'train' && currentLine) {
-        const expectedSide = currentLine.side === 'black' ? 'b' : 'w';
-        if (game.turn() !== expectedSide) return;
-      }
-
-      if (selectedSq && legalTargets.includes(sq)) {
-        const piece = game.get(selectedSq);
-        const isPromo = piece && piece.type === 'p' && (sq[1] === '8' || sq[1] === '1');
-        if (isPromo) {
-          openPromoModal(selectedSq, sq);
-          return;
-        }
-        attemptMove(selectedSq, sq, 'q');
-        return;
-      }
-
-      const clickedPiece = game.get(sq);
-      if (clickedPiece && clickedPiece.color === game.turn()) {
-        selectedSq = sq;
-        legalTargets = game.moves({ square: sq, verbose: true }).map(m => m.to);
-      } else {
-        selectedSq = null;
-        legalTargets = [];
-      }
-      renderBoard();
-    }
-
-    function openPromoModal(from, to) {
-      pendingPromo = { from, to };
-      const box = document.getElementById('promoChoices');
-      box.innerHTML = '';
-      const turn = game.turn();
-      ['q', 'r', 'b', 'n'].forEach(t => {
-        const btn = document.createElement('button');
-        btn.className = `promo-btn piece ${turn}`;
-        btn.textContent = UNICODE[turn][t];
-        btn.onclick = () => {
-          document.getElementById('promoModal').classList.add('hidden');
-          attemptMove(pendingPromo.from, pendingPromo.to, t);
-          pendingPromo = null;
-        };
-        box.appendChild(btn);
-      });
-      document.getElementById('promoModal').classList.remove('hidden');
-    }
-
-    function attemptMove(from, to, promotion) {
-      if (activeTab === 'train' && currentLine && lineStep < currentLine.steps.length) {
-        const expected = currentLine.steps[lineStep];
-        const testGame = new Chess(game.fen());
-        const mv = testGame.move({ from, to, promotion });
-        if (!mv) return;
-        const matches = (expected.from && expected.to)
-          ? (mv.from === expected.from && mv.to === expected.to)
-          : (mv.san === expected.san);
-
-        if (!matches) {
-          selectedSq = null;
-          legalTargets = [];
-          renderBoard();
-          document.getElementById('coachNote').innerHTML =
-            `<strong>Off-book move (${mv.san}).</strong> Try playing <strong>${expected.san}</strong>. ${expected.note || ''}`;
-          return;
-        }
-        game.move({ from, to, promotion });
-        selectedSq = null;
-        legalTargets = [];
-        lineStep++;
-        renderBoard();
-        advanceTrainerOpponent();
-        return;
-      }
-
-      const mv = game.move({ from, to, promotion });
-      if (mv) afterMove();
-    }
-
-    function afterMove() {
-      selectedSq = null;
-      legalTargets = [];
-      updateStatus();
-      renderBoard();
-      analyzePosition();
-    }
-
-    function updateStatus() {
-      const el = document.getElementById('statusText');
-      if (game.in_checkmate()) {
-        el.textContent = `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins`;
-      } else if (game.in_draw()) {
-        el.textContent = 'Game drawn';
-      } else {
-        el.textContent = `${game.turn() === 'w' ? 'White' : 'Black'} to move${game.in_check() ? ' (Check!)' : ''}`;
-      }
-    }
-
-    function renderSuggestionsUI() {
-      const container = document.getElementById('topMoves');
-      container.innerHTML = '';
-      if (!topSuggestions.length) {
-        container.innerHTML = '<div style="font-size:12px;color:var(--muted);">No moves available.</div>';
-        return;
-      }
-      topSuggestions.forEach((m, idx) => {
-        const div = document.createElement('div');
-        div.className = `move-item rank-${idx + 1}`;
-        div.innerHTML = `<span><strong>#${idx + 1}</strong> &nbsp; ${m.san}</span><span class="move-score">${m.scoreText}</span>`;
-        div.onclick = () => {
-          if (game.turn() === playerColor) {
-            attemptMove(m.from, m.to, m.promo);
-          }
-        };
-        container.appendChild(div);
-      });
-    }
-
-    function onSideChange() {
-      playerColor = document.getElementById('sideSelect').value;
-      flipped = playerColor === 'b';
-      renderBoard();
-      analyzePosition();
-    }
-
-    function onEloChange() {
-      analyzePosition();
-    }
-
-    function flipBoard() {
-      flipped = !flipped;
-      renderBoard();
-    }
-
-    function undoMove() {
-      if (activeTab === 'train') {
-        startOpeningLine();
-        return;
-      }
-      game.undo();
-      if (game.turn() !== playerColor) game.undo();
-      afterMove();
-    }
-
-    function resetGame() {
-      game.reset();
-      playerColor = document.getElementById('sideSelect').value;
-      flipped = playerColor === 'b';
-      afterMove();
-    }
-
-    function setTab(tab) {
-      activeTab = tab;
-      document.getElementById('tabPlay').classList.toggle('active', tab === 'play');
-      document.getElementById('tabTrain').classList.toggle('active', tab === 'train');
-      document.getElementById('playPanel').classList.toggle('hidden', tab !== 'play');
-      document.getElementById('trainPanel').classList.toggle('hidden', tab !== 'train');
-      if (tab === 'train') {
-        startOpeningLine();
-      } else {
-        resetGame();
-      }
-    }
-
-    // Opening Trainer Logic (Fixed for Black openings)
-    function loadAllOpenings() {
-      const base = Array.isArray(window.OPENING_LIBRARY) ? [...window.OPENING_LIBRARY] : [];
-      try {
-        const saved = JSON.parse(localStorage.getItem('custom_openings_v1') || '[]');
-        if (Array.isArray(saved)) base.push(...saved);
-      } catch (e) {}
-      return base;
-    }
-
-    function populateOpeningSelect() {
-      const openings = loadAllOpenings();
-      const sel = document.getElementById('openingSelect');
-      sel.innerHTML = '';
-      openings.forEach((op, i) => {
-        const opt = document.createElement('option');
-        opt.value = i;
-        opt.textContent = `${op.name} (${op.side === 'black' ? 'Black' : 'White'})`;
-        sel.appendChild(opt);
-      });
-      onOpeningChange(false);
-    }
-
-    function onOpeningChange(autoStart = true) {
-      const openings = loadAllOpenings();
-      const op = openings[parseInt(document.getElementById('openingSelect').value, 10)];
-      const lineSel = document.getElementById('lineSelect');
-      lineSel.innerHTML = '';
-      if (!op) return;
-      op.lines.forEach((ln, i) => {
-        const opt = document.createElement('option');
-        opt.value = i;
-        opt.textContent = ln.title;
-        lineSel.appendChild(opt);
-      });
-      if (autoStart) startOpeningLine();
-    }
-
-    function startOpeningLine() {
-      const openings = loadAllOpenings();
-      const op = openings[parseInt(document.getElementById('openingSelect').value, 10)];
-      if (!op) return;
-      const ln = op.lines[parseInt(document.getElementById('lineSelect').value, 10)];
-      if (!ln) return;
-
-      currentLine = { side: op.side || 'white', title: ln.title, steps: ln.steps };
-      lineStep = 0;
-      game.reset();
-      selectedSq = null;
-      legalTargets = [];
-
-      // Automatically align board perspective with the opening's color
-      playerColor = currentLine.side === 'black' ? 'b' : 'w';
-      flipped = playerColor === 'b';
-      document.getElementById('sideSelect').value = playerColor;
-
-      renderBoard();
-      advanceTrainerOpponent();
-    }
-
-    function advanceTrainerOpponent() {
-      if (!currentLine) return;
-      const userTurn = currentLine.side === 'black' ? 'b' : 'w';
-
-      // Auto-play opponent moves (including White's 1st move when practicing Black)
-      if (lineStep < currentLine.steps.length && game.turn() !== userTurn) {
-        const oppStep = currentLine.steps[lineStep];
-        setTimeout(() => {
-          const mv = (oppStep.from && oppStep.to)
-            ? game.move({ from: oppStep.from, to: oppStep.to, promotion: 'q' })
-            : game.move(oppStep.san);
-          if (mv) {
-            lineStep++;
-            renderBoard();
-            updateTrainerPrompt();
-          }
-        }, 280);
-      } else {
-        updateTrainerPrompt();
-      }
-    }
-
-    function updateTrainerPrompt() {
-      const noteEl = document.getElementById('coachNote');
-      if (!currentLine) return;
-      if (lineStep >= currentLine.steps.length) {
-        noteEl.innerHTML = `<strong>Line Complete!</strong> You finished <em>${currentLine.title}</em>. Tap Restart Line or choose another variation.`;
-        drawArrows();
-        return;
-      }
-      const step = currentLine.steps[lineStep];
-      const mode = document.getElementById('trainModeSelect').value;
-      if (mode === 'guide') {
-        noteEl.innerHTML = `<strong>Your Move: ${step.san}</strong><br/>${step.note || 'Follow the green arrow on the board.'}`;
-      } else {
-        noteEl.innerHTML = `<strong>Your Turn (Drill Mode):</strong> Play the next book move from memory.`;
-      }
-      drawArrows();
-    }
-
-    function importCustomLine() {
-      const name = document.getElementById('customName').value.trim();
-      const side = document.getElementById('customSide').value;
-      const raw = document.getElementById('customMoves').value.trim();
-      if (!name || !raw) return;
-
-      const tokens = raw.replace(/\d+\.+/g, '').trim().split(/\s+/);
-      const temp = new Chess();
-      const steps = [];
-      for (const tok of tokens) {
-        const mv = temp.move(tok, { sloppy: true });
-        if (!mv) break;
-        steps.push({ san: mv.san, from: mv.from, to: mv.to, note: 'Custom imported book move.' });
-      }
-      if (!steps.length) return;
-
-      const saved = JSON.parse(localStorage.getItem('custom_openings_v1') || '[]');
-      saved.push({ name, side, lines: [{ title: 'Custom Line', steps }] });
-      localStorage.setItem('custom_openings_v1', JSON.stringify(saved));
-      document.getElementById('customName').value = '';
-      document.getElementById('customMoves').value = '';
-      populateOpeningSelect();
-      document.getElementById('openingSelect').selectedIndex = document.getElementById('openingSelect').options.length - 1;
-      onOpeningChange(true);
-    }
-
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
-
-    populateOpeningSelect();
-    renderBoard();
-    initEngine();
-    setTimeout(() => { if (!sfReady) analyzePosition(); }, 600);
   </script>
 </body>
 </html>
