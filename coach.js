@@ -1,9 +1,5 @@
-/* coach.js - Lightweight Evaluation Bar & Strategic Move Explainer */
+/* coach.js - Lightweight Evaluation Bar Controller */
 (function () {
-  const PIECE_NAMES = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
-  const CENTER_SQS = new Set(['d4', 'e4', 'd5', 'e5']);
-  const EXT_CENTER = new Set(['c3', 'd3', 'e3', 'f3', 'c4', 'f4', 'c5', 'f5', 'c6', 'd6', 'e6', 'f6']);
-
   let lastWhiteCp = 0;
   let lastMateText = null;
 
@@ -58,56 +54,7 @@
     return { whiteCp: isNaN(val) ? 0 : Math.round(val * 100), mateText: null };
   }
 
-  function explainMoveFromSAN(san, lineUci) {
-    const reasons = [];
-    const clean = san.replace(/[+#!?]/g, '');
-
-    if (san.includes('#')) reasons.push('Delivers immediate checkmate');
-    else if (san.includes('+')) reasons.push('Checks the enemy king to seize the initiative');
-
-    if (clean === 'O-O') {
-      reasons.push('Castles kingside to tuck the king away and activate the rook');
-    } else if (clean === 'O-O-O') {
-      reasons.push('Castles queenside to safeguard the king and bring the rook to the center');
-    } else {
-      const pieceChar = /^[NBRQK]/.test(clean) ? clean[0] : 'P';
-      const destMatch = clean.match(/([a-h][1-8])(?:=[QRBN])?$/);
-      const dest = destMatch ? destMatch[1] : '';
-
-      if (clean.includes('=')) {
-        reasons.push('Promotes a pawn into a powerful piece');
-      }
-      if (clean.includes('x')) {
-        reasons.push(`Captures material on ${dest} to weaken the opponent's structure`);
-      }
-      if (CENTER_SQS.has(dest)) {
-        reasons.push(`Claims direct control over the central ${dest} square`);
-      } else if (EXT_CENTER.has(dest) && (pieceChar === 'N' || pieceChar === 'B')) {
-        reasons.push(`Develops the ${PIECE_NAMES[pieceChar]} toward active central squares`);
-      } else if (pieceChar === 'R' && (dest[0] === 'd' || dest[0] === 'e' || dest[0] === 'c')) {
-        reasons.push(`Places the rook on the ${dest[0]}-file to pressure key lines`);
-      } else if (pieceChar === 'P' && (dest[1] === '5' || dest[1] === '4' || dest[1] === '6' || dest[1] === '3')) {
-        reasons.push('Gains space and restricts enemy piece mobility');
-      } else if (pieceChar === 'Q') {
-        reasons.push('Repositions the queen to coordinate pressure across the board');
-      }
-    }
-
-    if (reasons.length === 0) {
-      reasons.push('Improves piece coordination and maintains long-term balance');
-    }
-
-    if (lineUci) {
-      const followUps = lineUci.split(/\s+/).slice(1, 3);
-      if (followUps.length > 0) {
-        reasons.push(`follows up with ${followUps.join(' → ')}`);
-      }
-    }
-
-    return reasons.slice(0, 2).join('; ') + '.';
-  }
-
-  function enhanceTopMovesUI() {
+  function syncEvalFromTopMoves() {
     const list = document.getElementById('top-moves-list');
     if (!list) return;
 
@@ -120,31 +67,12 @@
       const parsed = parseScoreText(firstEval.textContent);
       updateEvalBar(parsed.whiteCp, parsed.mateText);
     }
-
-    // Inject strategic description into each Top-3 card if not already added
-    cards.forEach((card) => {
-      if (card.dataset.coachEnhanced) return;
-      const sanEl = card.querySelector('strong');
-      const rankPill = card.querySelector('.rank-pill');
-      if (!sanEl || !rankPill || rankPill.textContent === 'Book') return;
-
-      const san = sanEl.textContent.trim();
-      const explanation = explainMoveFromSAN(san, card.dataset.line || '');
-
-      const desc = document.createElement('div');
-      desc.className = 'move-strategy';
-      desc.textContent = explanation;
-
-      card.style.flexWrap = 'wrap';
-      card.appendChild(desc);
-      card.dataset.coachEnhanced = '1';
-    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {
     const list = document.getElementById('top-moves-list');
     if (list) {
-      const observer = new MutationObserver(() => enhanceTopMovesUI());
+      const observer = new MutationObserver(() => syncEvalFromTopMoves());
       observer.observe(list, { childList: true });
     }
 
