@@ -1,7 +1,8 @@
-/* coach.js - Lightweight Evaluation Bar Controller */
+/* coach.js - Lightweight Evaluation Bar & Top-3 Hints Toggle */
 (function () {
   let lastWhiteCp = 0;
   let lastMateText = null;
+  let hintsEnabled = true;
 
   function isFlippedBoard() {
     const firstSq = document.querySelector('#chessboard .square');
@@ -61,7 +62,6 @@
     const cards = list.querySelectorAll('.hint-card');
     if (!cards.length) return;
 
-    // Update evaluation bar from the #1 top move's score
     const firstEval = cards[0].querySelector('.eval-tag');
     if (firstEval) {
       const parsed = parseScoreText(firstEval.textContent);
@@ -69,11 +69,44 @@
     }
   }
 
+  function applyHintsVisibility() {
+    const appEl = document.querySelector('.app');
+    const hintsBtn = document.getElementById('btn-hints');
+    const modeSel = document.getElementById('app-mode');
+    const isPlayMode = !modeSel || modeSel.value === 'play';
+
+    if (appEl) {
+      appEl.classList.toggle('hints-off', isPlayMode && !hintsEnabled);
+    }
+    if (hintsBtn) {
+      hintsBtn.classList.toggle('active', hintsEnabled);
+      hintsBtn.setAttribute('aria-pressed', String(hintsEnabled));
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     const list = document.getElementById('top-moves-list');
     if (list) {
-      const observer = new MutationObserver(() => syncEvalFromTopMoves());
+      const observer = new MutationObserver(() => {
+        syncEvalFromTopMoves();
+        applyHintsVisibility();
+      });
       observer.observe(list, { childList: true });
+    }
+
+    const hintsBtn = document.getElementById('btn-hints');
+    if (hintsBtn) {
+      hintsBtn.addEventListener('click', () => {
+        hintsEnabled = !hintsEnabled;
+        applyHintsVisibility();
+      });
+    }
+
+    const modeSel = document.getElementById('app-mode');
+    if (modeSel) {
+      modeSel.addEventListener('change', () => {
+        setTimeout(applyHintsVisibility, 10);
+      });
     }
 
     const flipBtn = document.getElementById('btn-flip');
@@ -90,6 +123,7 @@
       });
     }
 
+    applyHintsVisibility();
     updateEvalBar(0, null);
   });
 })();
