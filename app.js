@@ -5,6 +5,13 @@ const PIECES = {
   bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟'
 };
 
+function renderPieceHTML(pieceCode) {
+  if (window.PIECE_SVGS && window.PIECE_SVGS[pieceCode]) {
+    return window.PIECE_SVGS[pieceCode];
+  }
+  return PIECES[pieceCode] || '';
+}
+
 const PIECE_VALUES = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
 
 const PST = {
@@ -486,8 +493,13 @@ function getFallbackTopMoves(game, depth = 3) {
     const rawScore = minimax(game, depth - 1, -Infinity, Infinity, !isWhite);
     game.restoreState(snap);
     const povScore = isWhite ? rawScore : -rawScore;
-    const displayScore = (rawScore >= 0 ? '+' : '') + (rawScore / 100).toFixed(2);
-    scored.push({ move: m, san, uci, scoreCp: povScore, displayScore });
+    scored.push({
+      move: m,
+      san,
+      uci,
+      scoreCp: povScore,
+      displayScore: (rawScore >= 0 ? '+' : '') + (rawScore / 100).toFixed(2)
+    });
   }
   scored.sort((a, b) => b.scoreCp - a.scoreCp);
   return scored.slice(0, 3);
@@ -511,12 +523,12 @@ class EngineBridge {
       this.worker.onmessage = (e) => this.handleMessage(String(e.data || e));
       this.worker.onerror = () => {
         this.ready = false;
-        if (this.onStatusChange) this.onStatusChange(false, 'Lite JS Fallback');
+        if (this.onStatusChange) this.onStatusChange(false, 'Built-in JS');
       };
       this.worker.postMessage('uci');
     } catch (err) {
       this.ready = false;
-      if (this.onStatusChange) this.onStatusChange(false, 'Lite JS Fallback');
+      if (this.onStatusChange) this.onStatusChange(false, 'Built-in JS');
     }
   }
 
@@ -566,7 +578,7 @@ class EngineBridge {
   }
 
   analyzePosition(game, options = {}) {
-    const { isPlayerHint = true, elo = 1500 } = options;
+    const { isPlayerHint = true, elo = 1400 } = options;
     const reqId = ++this.searchId;
 
     if (!this.ready || !this.worker) {
@@ -628,12 +640,12 @@ class EngineBridge {
         this.worker.postMessage(`position fen ${fen}`);
         this.worker.postMessage('go depth 14');
       } else {
-        if (elo >= 2800) {
+        if (elo >= 2600) {
           this.worker.postMessage('setoption name UCI_LimitStrength value false');
           this.worker.postMessage(`position fen ${fen}`);
           this.worker.postMessage('go depth 14');
         } else {
-          const clampedElo = Math.max(1320, Math.min(2800, elo));
+          const clampedElo = Math.max(1320, Math.min(2600, elo));
           this.worker.postMessage('setoption name UCI_LimitStrength value true');
           this.worker.postMessage(`setoption name UCI_Elo value ${clampedElo}`);
           const aiDepth = elo <= 1000 ? 4 : elo <= 1400 ? 7 : elo <= 1800 ? 10 : 12;
@@ -654,16 +666,13 @@ document.addEventListener('DOMContentLoaded', () => {
   let legalTargets = [];
   let topSuggestions = [];
   let aiThinking = false;
-  let pendingPromoTarget = null;
+  let pendingPromo = null;
 
   // Trainer state
   let mode = 'play'; // 'play' | 'learn' | 'drill'
   let activeOpening = null;
   let activeLine = null;
   let stepIndex = 0;
-
-  // Original Green, Blue, Amber palette
-  const ARROW_COLORS = ['#22c55e', '#3b82f6', '#f59e0b'];
 
   const boardEl = document.getElementById('chessboard');
   const arrowSvg = document.getElementById('arrow-layer');
@@ -674,11 +683,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const colorSelect = document.getElementById('player-color');
   const modeSelect = document.getElementById('app-mode');
   const trainerPanel = document.getElementById('trainer-panel');
+  const playPanel = document.getElementById('play-panel');
   const openingSelect = document.getElementById('opening-select');
   const variationSelect = document.getElementById('variation-select');
   const coachNoteEl = document.getElementById('coach-note');
   const pgnModal = document.getElementById('pgn-modal');
   const promoModal = document.getElementById('promo-modal');
+  const promoChoicesEl = document.getElementById('promo-choices');
 
   const engine = new EngineBridge((isSf, label) => {
     if (engineBadgeEl) {
@@ -689,29 +700,37 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   function normalizeOpening(op) {
-    // Supports both { lines: [...] } and { variations: [...] }
-    const rawLines = Array.isArray(op.lines) ? op.lines : (Array.isArray(op.variations) ? op.variations : []);
+    const rawLines = Array.isArray(op.lines) ? op.lines
+                   : Array.isArray(op.variations) ? op.variations
+                   : [];
     return {
-      ...op,
-      lines: rawLines.map(ln => ({
-        ...ln,
-        name: ln.name || ln.title || 'Main Line',
-        moves: Array.isArray(ln.moves) ? ln.moves.map(m => ({
-          ...m,
-          uci: m.uci || (m.from && m.to ? `${m.from}${m.to}${m.prom || ''}` : '')
-        })) : []
-      }))
+      name: op.name || 'Unnamed Opening',
+      side: op.side === 'black' ? 'black' : 'white',
+      lines: rawLines.map((ln, idx) => {
+        const rawMoves = Array.isArray(ln.moves) ? ln.moves
+                       : Array.isArray(ln.steps) ? ln.steps
+                       : [];
+        return {
+          name: ln.name || ln.title || `Line ${idx + 1}`,
+          moves: rawMoves.map(m => ({
+            uci: m.uci || (m.from && m.to ? `${m.from}${m.to}${m.promo || ''}` : ''),
+            san: m.san || '',
+            note: m.note || ''
+          }))
+        };
+      })
     };
   }
 
   function getOpeningsLibrary() {
-    const rawBase = Array.isArray(window.CHESS_OPENINGS)
-      ? window.CHESS_OPENINGS
-      : (Array.isArray(window.OPENING_LIBRARY) ? window.OPENING_LIBRARY : []);
-    const base = rawBase.map(normalizeOpening);
+    const baseSource = Array.isArray(window.CHESS_OPENINGS) ? window.CHESS_OPENINGS
+                     : Array.isArray(window.OPENING_LIBRARY) ? window.OPENING_LIBRARY
+                     : [];
+    const base = baseSource.map(normalizeOpening);
     try {
-      const custom = JSON.parse(localStorage.getItem('custom_chess_openings') || '[]');
-      return [...base, ...custom.map(normalizeOpening)];
+      const customRaw = JSON.parse(localStorage.getItem('custom_chess_openings') || '[]');
+      const custom = Array.isArray(customRaw) ? customRaw.map(normalizeOpening) : [];
+      return [...base, ...custom];
     } catch (e) {
       return base;
     }
@@ -720,20 +739,15 @@ document.addEventListener('DOMContentLoaded', () => {
   function populateOpeningSelectors() {
     const lib = getOpeningsLibrary();
     openingSelect.innerHTML = '';
-    if (lib.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = 'No openings found (check openings.js)';
-      openingSelect.appendChild(opt);
-      return;
-    }
     lib.forEach((op, idx) => {
       const opt = document.createElement('option');
       opt.value = idx;
       opt.textContent = `${op.name} (${op.side === 'black' ? 'Black' : 'White'})`;
       openingSelect.appendChild(opt);
     });
-    selectOpening(0, false);
+    if (lib.length > 0) {
+      selectOpening(0, false);
+    }
   }
 
   function selectOpening(idx, autoStart = true) {
@@ -741,10 +755,10 @@ document.addEventListener('DOMContentLoaded', () => {
     activeOpening = lib[idx] || null;
     variationSelect.innerHTML = '';
     if (!activeOpening || !activeOpening.lines.length) return;
-    activeOpening.lines.forEach((ln, lIdx) => {
+    activeOpening.lines.forEach((line, lIdx) => {
       const opt = document.createElement('option');
       opt.value = lIdx;
-      opt.textContent = ln.name;
+      opt.textContent = line.name;
       variationSelect.appendChild(opt);
     });
     if (autoStart) {
@@ -754,17 +768,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function applyUciMove(uci) {
-    if (!uci || uci.length < 4) return false;
-    const from = game.sqToCoord(uci.slice(0, 2));
-    const to = game.sqToCoord(uci.slice(2, 4));
-    const prom = uci[4] ? uci[4].toUpperCase() : undefined;
+  function applyBookMove(moveEntry) {
     const legal = game.getLegalMoves(game.turn);
-    const m = legal.find(x =>
-      x.from.r === from.r && x.from.c === from.c &&
-      x.to.r === to.r && x.to.c === to.c &&
-      (x.prom || undefined) === prom
-    );
+    let m = null;
+    if (moveEntry.uci && moveEntry.uci.length >= 4) {
+      const from = game.sqToCoord(moveEntry.uci.slice(0, 2));
+      const to = game.sqToCoord(moveEntry.uci.slice(2, 4));
+      const prom = moveEntry.uci[4] ? moveEntry.uci[4].toUpperCase() : undefined;
+      m = legal.find(x =>
+        x.from.r === from.r && x.from.c === from.c &&
+        x.to.r === to.r && x.to.c === to.c &&
+        (x.prom || undefined) === prom
+      );
+    }
+    if (!m && moveEntry.san) {
+      const targetSan = moveEntry.san.replace(/[+#]/g, '');
+      m = legal.find(x => game.moveToSAN(x, legal).replace(/[+#]/g, '') === targetSan);
+    }
     if (m) {
       game.makeMove(m);
       return true;
@@ -790,8 +810,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (targetSide === 'b' && activeLine.moves.length > 0) {
       const firstMove = activeLine.moves[0];
-      const uci = firstMove.uci || (firstMove.from + firstMove.to);
-      if (applyUciMove(uci)) {
+      if (applyBookMove(firstMove)) {
         stepIndex = 1;
       }
     }
@@ -804,36 +823,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mode === 'play' || !activeLine) return;
 
     if (stepIndex >= activeLine.moves.length) {
-      coachNoteEl.innerHTML = `<strong>Line Complete!</strong> You finished <em>${activeLine.name}</em>. Click <strong>Restart Line</strong> or pick another variation.`;
+      coachNoteEl.innerHTML = `<strong>Line Complete!</strong> You finished <em>${activeLine.name}</em>. Click <strong>Restart Line</strong> or pick another line.`;
       drawArrows([]);
-      topMovesEl.innerHTML = '<div class="hint-card">Opening line complete!</div>';
       return;
     }
 
     const expected = activeLine.moves[stepIndex];
-    const expectedUci = expected.uci || (expected.from + expected.to);
     const prevNote = stepIndex > 0 ? activeLine.moves[stepIndex - 1].note : '';
 
     if (mode === 'learn') {
       coachNoteEl.innerHTML = `${prevNote ? `<div class="prev-note">Opponent played: ${prevNote}</div>` : ''}<strong>Your Next Move (${expected.san}):</strong> ${expected.note}`;
-      drawArrows([{ uci: expectedUci, color: '#22c55e', rank: 1 }]);
-      topMovesEl.innerHTML = `
-        <div class="hint-card book-card" data-uci="${expectedUci}">
-          <span class="rank-pill" style="background:#22c55e">Book</span>
-          <strong>${expected.san}</strong>
-          <span class="eval-tag">Follow green arrow</span>
-        </div>`;
+      drawArrows(expected.uci ? [{ uci: expected.uci, color: '#22c55e', opacity: 0.72 }] : []);
     } else if (mode === 'drill') {
       coachNoteEl.innerHTML = `<strong>Memory Drill:</strong> Play the book move for <strong>${playerColor === 'w' ? 'White' : 'Black'}</strong> (Move ${Math.floor(stepIndex / 2) + 1}).`;
       drawArrows([]);
-      topMovesEl.innerHTML = '<div class="hint-card">Arrows hidden in Memory Drill mode.</div>';
     }
   }
 
   function handleTrainerMove(moveObj) {
     if (!activeLine || stepIndex >= activeLine.moves.length) return;
     const expected = activeLine.moves[stepIndex];
-    const expectedUci = expected.uci || (expected.from + expected.to);
     const playedUci = game.coordToSq(moveObj.from.r, moveObj.from.c) +
                       game.coordToSq(moveObj.to.r, moveObj.to.c) +
                       (moveObj.prom ? moveObj.prom.toLowerCase() : '');
@@ -841,10 +850,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const legal = game.getLegalMoves(game.turn);
     const playedSan = game.moveToSAN(moveObj, legal);
 
-    if (playedUci !== expectedUci) {
+    const isMatch = expected.uci
+      ? playedUci === expected.uci
+      : playedSan.replace(/[+#]/g, '') === expected.san.replace(/[+#]/g, '');
+
+    if (!isMatch) {
       coachNoteEl.innerHTML = `<span class="error-text">Not quite! You played <strong>${playedSan}</strong>, but the book move is <strong>${expected.san}</strong>.</span><br>${expected.note}`;
-      if (mode === 'drill') {
-        drawArrows([{ uci: expectedUci, color: '#f59e0b', rank: 1 }]);
+      if (mode === 'drill' && expected.uci) {
+        drawArrows([{ uci: expected.uci, color: '#f59e0b', opacity: 0.72 }]);
       }
       return;
     }
@@ -854,8 +867,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (stepIndex < activeLine.moves.length && game.turn !== playerColor) {
       const oppMove = activeLine.moves[stepIndex];
-      const oppUci = oppMove.uci || (oppMove.from + oppMove.to);
-      if (applyUciMove(oppUci)) {
+      if (applyBookMove(oppMove)) {
         stepIndex++;
       }
     }
@@ -881,9 +893,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (selectedSq && selectedSq.r === r && selectedSq.c === c) {
         sqDiv.classList.add('selected');
       }
-      if (legalTargets.some(m => m.to.r === r && m.to.c === c)) {
+      const targetMove = legalTargets.find(m => m.to.r === r && m.to.c === c);
+      if (targetMove) {
         sqDiv.classList.add('legal-target');
-        if (game.board[r][c]) sqDiv.classList.add('capture');
+        if (game.board[r][c] || targetMove.isEp) {
+          sqDiv.classList.add('capture');
+        }
       }
 
       if (game.history.length > 0) {
@@ -910,7 +925,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (piece) {
         const pSpan = document.createElement('span');
         pSpan.className = `piece ${piece[0] === 'w' ? 'white-piece' : 'black-piece'}`;
-        pSpan.textContent = PIECES[piece];
+        pSpan.innerHTML = renderPieceHTML(piece);
         sqDiv.appendChild(pSpan);
       }
 
@@ -948,7 +963,7 @@ document.addEventListener('DOMContentLoaded', () => {
       marker.setAttribute('id', `arrowhead-${idx}`);
       marker.setAttribute('markerWidth', '4');
       marker.setAttribute('markerHeight', '4');
-      marker.setAttribute('refX', '2.5');
+      marker.setAttribute('refX', '2.3');
       marker.setAttribute('refY', '2');
       marker.setAttribute('orient', 'auto');
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -977,26 +992,40 @@ document.addEventListener('DOMContentLoaded', () => {
       const dy = y2 - y1;
       const len = Math.hypot(dx, dy);
       if (len === 0) return;
-      const shorten = 2.8;
-      const ex = x2 - (dx / len) * shorten;
-      const ey = y2 - (dy / len) * shorten;
 
-      // Wrap line + marker in a group with semi-transparent opacity so overlapping line & arrowhead blend cleanly without dark double-opacity joints
+      const ux = dx / len;
+      const uy = dy / len;
+      const sx = x1 + ux * 2.0;
+      const sy = y1 + uy * 2.0;
+      const ex = x2 - ux * 3.1;
+      const ey = y2 - uy * 3.1;
+
       const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      group.setAttribute('opacity', idx === 0 ? '0.68' : '0.52');
+      group.setAttribute('opacity', a.opacity !== undefined ? String(a.opacity) : (idx === 0 ? '0.68' : '0.52'));
 
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', x1);
-      line.setAttribute('y1', y1);
+      line.setAttribute('x1', sx);
+      line.setAttribute('y1', sy);
       line.setAttribute('x2', ex);
       line.setAttribute('y2', ey);
       line.setAttribute('stroke', a.color);
-      line.setAttribute('stroke-width', idx === 0 ? '2.1' : '1.5');
+      line.setAttribute('stroke-width', idx === 0 ? '2.1' : '1.6');
       line.setAttribute('stroke-linecap', 'round');
       line.setAttribute('marker-end', `url(#arrowhead-${idx})`);
+
       group.appendChild(line);
       arrowSvg.appendChild(group);
     });
+  }
+
+  function getArrowSpecs(suggestions) {
+    const colors = ['#22c55e', '#3b82f6', '#f59e0b'];
+    const opacities = [0.68, 0.54, 0.48];
+    return suggestions.map((s, i) => ({
+      uci: s.uci,
+      color: colors[i] || '#3b82f6',
+      opacity: opacities[i] || 0.5
+    }));
   }
 
   async function refreshAnalysis() {
@@ -1013,15 +1042,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (game.turn === playerColor) {
-      topMovesEl.innerHTML = '<div class="hint-card">Calculating Top 3 lines...</div>';
+      topMovesEl.innerHTML = '<div class="hint-card">Calculating Top 3 lines (3000+ ELO)...</div>';
       const suggestions = await engine.analyzePosition(game, {
         isPlayerHint: true,
         elo: parseInt(eloSelect.value, 10)
       });
       if (game.turn !== playerColor || mode !== 'play') return;
       topSuggestions = suggestions;
-      drawArrows(suggestions.map((s, i) => ({ uci: s.uci, color: ARROW_COLORS[i] || '#3b82f6', rank: i + 1 })));
-      renderTopMoveCards(suggestions, ARROW_COLORS);
+      drawArrows(getArrowSpecs(suggestions));
+      renderTopMoveCards(suggestions);
     } else {
       drawArrows([]);
       topMovesEl.innerHTML = '<div class="hint-card">Waiting for AI move...</div>';
@@ -1043,14 +1072,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function renderTopMoveCards(suggestions, colors) {
+  function renderTopMoveCards(suggestions) {
     topMovesEl.innerHTML = '';
+    const colors = ['#22c55e', '#3b82f6', '#f59e0b'];
     suggestions.forEach((s, idx) => {
       const card = document.createElement('div');
-      card.className = 'hint-card';
-      card.style.borderLeft = `4px solid ${colors[idx] || '#3b82f6'}`;
+      card.className = `hint-card rank-${idx + 1}`;
       card.innerHTML = `
-        <span class="rank-pill" style="background:${colors[idx]}">#${idx + 1}</span>
+        <span class="rank-pill" style="background:${colors[idx] || '#3b82f6'}">#${idx + 1}</span>
         <strong>${s.san}</strong>
         <span class="eval-tag">${s.displayScore}</span>
       `;
@@ -1067,6 +1096,29 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  function openPromoModal(from, to) {
+    pendingPromo = { from, to };
+    promoChoicesEl.innerHTML = '';
+    const turn = game.turn;
+    ['Q', 'R', 'B', 'N'].forEach(t => {
+      const btn = document.createElement('button');
+      btn.className = `promo-btn piece ${turn === 'w' ? 'white-piece' : 'black-piece'}`;
+      btn.innerHTML = renderPieceHTML(turn + t);
+      btn.addEventListener('click', () => {
+        promoModal.classList.add('hidden');
+        const chosen = legalTargets.find(m =>
+          m.from.r === pendingPromo.from.r && m.from.c === pendingPromo.from.c &&
+          m.to.r === pendingPromo.to.r && m.to.c === pendingPromo.to.c &&
+          m.prom === t
+        );
+        pendingPromo = null;
+        if (chosen) executePlayerMove(chosen);
+      });
+      promoChoicesEl.appendChild(btn);
+    });
+    promoModal.classList.remove('hidden');
+  }
+
   function executePlayerMove(finalMove) {
     selectedSq = null;
     legalTargets = [];
@@ -1081,36 +1133,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  function openPromoModal(r, c) {
-    pendingPromoTarget = { r, c };
-    const box = document.getElementById('promo-choices');
-    box.innerHTML = '';
-    ['Q', 'R', 'B', 'N'].forEach(promType => {
-      const btn = document.createElement('button');
-      btn.className = `promo-btn piece ${playerColor === 'w' ? 'white-piece' : 'black-piece'}`;
-      btn.textContent = PIECES[playerColor + promType];
-      btn.addEventListener('click', () => {
-        promoModal.classList.add('hidden');
-        const chosen = legalTargets.find(m => m.to.r === r && m.to.c === c && m.prom === promType);
-        pendingPromoTarget = null;
-        if (chosen) executePlayerMove(chosen);
-      });
-      box.appendChild(btn);
-    });
-    promoModal.classList.remove('hidden');
-  }
-
   function onSquareClick(r, c) {
     if (aiThinking) return;
     if (game.turn !== playerColor) return;
 
-    const matchingMoves = legalTargets.filter(m => m.to.r === r && m.to.c === c);
-    if (matchingMoves.length > 0) {
-      if (matchingMoves.some(m => m.prom)) {
-        openPromoModal(r, c);
+    const chosenMove = legalTargets.find(m => m.to.r === r && m.to.c === c);
+    if (chosenMove) {
+      if (chosenMove.prom) {
+        openPromoModal(chosenMove.from, chosenMove.to);
         return;
       }
-      executePlayerMove(matchingMoves[0]);
+      executePlayerMove(chosenMove);
       return;
     }
 
@@ -1124,7 +1157,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     renderBoard();
     if (mode === 'play') {
-      drawArrows(topSuggestions.map((s, i) => ({ uci: s.uci, color: ARROW_COLORS[i] || '#3b82f6' })));
+      drawArrows(getArrowSpecs(topSuggestions));
     } else {
       updateTrainerGuidance();
     }
@@ -1157,14 +1190,15 @@ document.addEventListener('DOMContentLoaded', () => {
     legalTargets = [];
     if (mode === 'play') {
       trainerPanel.classList.add('hidden');
+      playPanel.classList.remove('hidden');
       game.reset();
       flipped = (playerColor === 'b');
       renderBoard();
       refreshAnalysis();
     } else {
+      playPanel.classList.add('hidden');
       trainerPanel.classList.remove('hidden');
-      // Always re-populate in case openings loaded after DOMContentLoaded
-      if (openingSelect.options.length === 0 || !activeOpening) {
+      if (!activeOpening) {
         populateOpeningSelectors();
       }
       startLine(parseInt(variationSelect.value, 10) || 0);
@@ -1187,7 +1221,7 @@ document.addEventListener('DOMContentLoaded', () => {
     flipped = !flipped;
     renderBoard();
     if (mode === 'play') {
-      drawArrows(topSuggestions.map((s, i) => ({ uci: s.uci, color: ARROW_COLORS[i] || '#3b82f6' })));
+      drawArrows(getArrowSpecs(topSuggestions));
     } else {
       updateTrainerGuidance();
     }

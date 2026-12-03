@@ -48,19 +48,17 @@
     }
     .badge.sf-fallback { color: var(--amber); }
     .controls {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
     }
-    .controls-secondary {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    .mode-bar {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
     }
-    select, button.ctrl, input.field {
+    select, button.ctrl {
       background: var(--panel); color: var(--text); border: 1px solid #334155;
       border-radius: 9px; padding: 8px 6px; font-size: 12px; font-weight: 600;
       cursor: pointer; width: 100%;
     }
-    input.field { cursor: text; font-weight: 400; padding: 8px 10px; }
     button.ctrl:active { transform: scale(0.97); }
-    button.ctrl.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     .board-wrap {
       position: relative; width: 100%; aspect-ratio: 1 / 1;
       border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
@@ -86,24 +84,32 @@
       content: ""; width: 28%; height: 28%; border-radius: 50%;
       background: rgba(15, 23, 42, 0.35); z-index: 2; pointer-events: none;
     }
-    .square.legal-target.has-piece::before {
+    .square.legal-target.capture::before {
       width: 82%; height: 82%; background: transparent;
       border: 4px solid rgba(15, 23, 42, 0.38);
     }
     .piece {
       position: relative; z-index: 3; pointer-events: none;
+      width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
       font-family: "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", sans-serif;
+    }
+    .piece svg {
+      width: 84%;
+      height: 84%;
+      display: block;
+      pointer-events: none;
+      filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.32));
     }
     .piece.white-piece {
       color: #ffffff;
-      text-shadow: -1.2px -1.2px 0 #111, 1.2px -1.2px 0 #111, -1.2px 1.2px 0 #111, 1.2px 1.2px 0 #111, 0 2px 3px rgba(0,0,0,0.4);
+      text-shadow: -1.2px -1.2px 0 #111, 1.2px -1.2px 0 #111, -1.2px 1.2px 0 #111, 1.2px 1.2px 0 #111;
     }
     .piece.black-piece {
       color: #111827;
-      text-shadow: 0 0 1.5px rgba(255,255,255,0.65);
     }
     .coord-file, .coord-rank {
-      position: absolute; font-size: 9px; font-weight: 700; opacity: 0.75; pointer-events: none; z-index: 2;
+      position: absolute; font-size: 9px; font-weight: 700; opacity: 0.78; pointer-events: none; z-index: 2;
     }
     .coord-file { bottom: 2px; right: 3px; }
     .coord-rank { top: 2px; left: 3px; }
@@ -128,11 +134,12 @@
       cursor: pointer; font-size: 13px; gap: 8px;
     }
     .rank-pill {
-      font-size: 11px; font-weight: 700; color: #fff; padding: 2px 7px; border-radius: 6px;
+      font-size: 11px; font-weight: 700; color: #fff; padding: 2px 7px;
+      border-radius: 999px;
     }
     .eval-tag {
-      font-family: monospace; font-size: 12px; padding: 2px 6px; margin-left: auto;
-      border-radius: 6px; background: #14171d; color: #e2e8f0;
+      margin-left: auto; font-family: monospace; font-size: 12px;
+      padding: 2px 6px; border-radius: 6px; background: #14171d; color: #e2e8f0;
     }
     .trainer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .coach-box {
@@ -143,24 +150,25 @@
     .error-text { color: #fca5a5; }
     .hidden { display: none !important; }
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72);
       display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px;
     }
     .modal-box {
       background: var(--panel); padding: 16px; border-radius: 12px;
-      width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 10px;
+      width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 10px;
     }
-    .modal-box h3 { margin: 0; font-size: 15px; }
-    .promo-choices { display: flex; justify-content: center; gap: 12px; }
+    .promo-row { display: flex; justify-content: center; gap: 10px; }
     .promo-btn {
-      font-size: 36px; width: 56px; height: 56px; border-radius: 10px;
+      width: 56px; height: 56px; border-radius: 10px; padding: 6px;
       border: 1px solid #475569; background: var(--panel-alt); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; font-size: 36px;
     }
-    textarea.pgn-input {
+    .promo-btn svg { width: 100%; height: 100%; display: block; }
+    input.modal-input, textarea.modal-input {
       width: 100%; background: #14171d; color: var(--text); border: 1px solid #334155;
-      border-radius: 8px; padding: 8px; font-size: 12px; min-height: 76px; resize: vertical;
+      border-radius: 8px; padding: 8px; font-size: 12px; font-family: inherit;
     }
-    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    textarea.modal-input { min-height: 70px; resize: vertical; }
   </style>
 </head>
 <body>
@@ -170,16 +178,19 @@
       <span id="engine-status" class="badge">Engine: Loading...</span>
     </header>
 
-    <div class="controls">
+    <div class="mode-bar">
       <select id="app-mode" title="App Mode">
-        <option value="play" selected>Play & Top 3</option>
+        <option value="play" selected>Mode: Play & Top 3</option>
         <option value="learn">Trainer: Guided</option>
-        <option value="drill">Trainer: Drill</option>
+        <option value="drill">Trainer: Memory Drill</option>
       </select>
       <select id="player-color" title="Play As">
         <option value="w" selected>Play White</option>
         <option value="b">Play Black</option>
       </select>
+    </div>
+
+    <div class="controls">
       <select id="elo-select" title="AI Estimated ELO">
         <option value="800">800 ELO</option>
         <option value="1100">1100 ELO</option>
@@ -188,9 +199,6 @@
         <option value="2100">2100 ELO</option>
         <option value="2800">2800+ ELO</option>
       </select>
-    </div>
-
-    <div class="controls-secondary">
       <button id="btn-flip" class="ctrl">⇅ Flip</button>
       <button id="btn-undo" class="ctrl">↶ Undo</button>
       <button id="btn-new-game" class="ctrl">New Game</button>
@@ -203,8 +211,8 @@
 
     <div id="trainer-panel" class="card hidden">
       <div class="trainer-row">
-        <select id="opening-select" title="Select Opening"></select>
-        <select id="variation-select" title="Select Line"></select>
+        <select id="opening-select" title="Opening"></select>
+        <select id="variation-select" title="Variation"></select>
       </div>
       <div class="trainer-row">
         <button id="btn-restart-line" class="ctrl">↻ Restart Line</button>
@@ -221,35 +229,33 @@
     </div>
   </div>
 
+  <!-- Pawn Promotion Modal -->
   <div id="promo-modal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3 style="text-align:center;">Choose Promotion Piece</h3>
-      <div id="promo-choices" class="promo-choices"></div>
+      <div style="font-size:14px;font-weight:700;text-align:center;">Choose Promotion Piece</div>
+      <div id="promo-choices" class="promo-row"></div>
     </div>
   </div>
 
+  <!-- Custom PGN Modal -->
   <div id="pgn-modal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3>Import Custom Opening Line</h3>
-      <input id="pgn-title" class="field" placeholder="Opening Name (e.g. Stafford Gambit)" />
+      <div style="font-size:14px;font-weight:700;">Import Custom PGN Line</div>
+      <input id="pgn-title" class="modal-input" placeholder="Opening Name (e.g. Stafford Gambit)" />
       <select id="pgn-side">
         <option value="white">You Play White</option>
         <option value="black">You Play Black</option>
       </select>
-      <textarea id="pgn-text" class="pgn-input" placeholder="Enter SAN moves e.g. 1. e4 e5 2. Nf3 Nc6"></textarea>
-      <div class="modal-actions">
+      <textarea id="pgn-text" class="modal-input" placeholder="1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6"></textarea>
+      <div class="trainer-row">
         <button id="btn-close-pgn" class="ctrl">Cancel</button>
-        <button id="btn-save-pgn" class="ctrl primary">Save Line</button>
+        <button id="btn-save-pgn" class="ctrl" style="background:var(--accent);border-color:var(--accent);">Save Line</button>
       </div>
     </div>
   </div>
 
+  <script src="pieces.js"></script>
   <script src="openings.js"></script>
   <script src="app.js"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    }
-  </script>
 </body>
 </html>

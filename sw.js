@@ -1,7 +1,8 @@
-const CACHE_NAME = 'chess-coach-pwa-v4';
+const CACHE_NAME = 'chess-coach-pwa-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
+  './pieces.js',
   './app.js',
   './openings.js',
   './manifest.json'
