@@ -1,8 +1,7 @@
-const CACHE_NAME = 'chess-trainer-pwa-v4';
+const CACHE_NAME = 'chess-coach-pwa-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './app.js',
   './openings.js',
   './manifest.json'
 ];
@@ -13,33 +12,32 @@ const OPTIONAL_ENGINE_ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await cache.addAll(CORE_ASSETS);
       for (const asset of OPTIONAL_ENGINE_ASSETS) {
         try {
           const response = await fetch(asset);
-          if (response && response.ok) {
+          if (response.ok) {
             await cache.put(asset, response);
           }
         } catch (err) {
-          // Optional Stockfish files not uploaded yet; ignore
+          // Optional Stockfish files not yet uploaded; skip gracefully
         }
       }
-    })
+    }).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
+    caches.keys().then((keys) =>
+      Promise.all(
         keys
           .filter((key) => key !== CACHE_NAME)
           .map((key) => caches.delete(key))
-      );
-    }).then(() => self.clients.claim())
+      )
+    ).then(() => self.clients.claim())
   );
 });
 
@@ -48,9 +46,16 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request)
+      if (cachedResponse) {
+        return cachedResponse;
+      }
+      return fetch(event.request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            event.request.url.startsWith(self.location.origin)
+          ) {
             const responseClone = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(event.request, responseClone);
@@ -58,9 +63,11 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => cachedResponse);
-
-      return cachedResponse || fetchPromise;
+        .catch(() => {
+          if (event.request.mode === 'navigate') {
+            return caches.match('./index.html');
+          }
+        });
     })
   );
 });
