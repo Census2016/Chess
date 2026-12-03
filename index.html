@@ -59,8 +59,59 @@
       cursor: pointer; width: 100%;
     }
     button.ctrl:active { transform: scale(0.97); }
+    .board-stage {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      width: 100%;
+    }
+    .eval-bar {
+      position: relative;
+      width: 24px;
+      flex-shrink: 0;
+      background: #1e293b;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #334155;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+    .eval-bar.flipped {
+      background: #f8fafc;
+    }
+    .eval-fill {
+      width: 100%;
+      height: 50%;
+      background: #f8fafc;
+      transition: height 0.35s ease;
+    }
+    .eval-bar.flipped .eval-fill {
+      background: #1e293b;
+    }
+    .eval-midline {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: rgba(239, 68, 68, 0.7);
+      z-index: 2;
+    }
+    .eval-score {
+      position: absolute;
+      top: 5px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 9px;
+      font-weight: 800;
+      font-family: monospace;
+      z-index: 3;
+      pointer-events: none;
+    }
     .board-wrap {
-      position: relative; width: 100%; aspect-ratio: 1 / 1;
+      position: relative; flex: 1; aspect-ratio: 1 / 1;
       border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
       user-select: none;
     }
@@ -141,6 +192,13 @@
       margin-left: auto; font-family: monospace; font-size: 12px;
       padding: 2px 6px; border-radius: 6px; background: #14171d; color: #e2e8f0;
     }
+    .move-strategy {
+      width: 100%;
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.35;
+      margin-top: 2px;
+    }
     .trainer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .coach-box {
       background: var(--panel-alt); padding: 10px; border-radius: 8px;
@@ -204,9 +262,16 @@
       <button id="btn-new-game" class="ctrl">New Game</button>
     </div>
 
-    <div class="board-wrap">
-      <div id="chessboard" class="board"></div>
-      <svg id="arrow-layer" class="arrows" viewBox="0 0 100 100"></svg>
+    <div class="board-stage">
+      <div id="eval-bar" class="eval-bar" title="Position Evaluation">
+        <div class="eval-midline"></div>
+        <span id="eval-score" class="eval-score">0.0</span>
+        <div id="eval-fill" class="eval-fill"></div>
+      </div>
+      <div class="board-wrap">
+        <div id="chessboard" class="board"></div>
+        <svg id="arrow-layer" class="arrows" viewBox="0 0 100 100"></svg>
+      </div>
     </div>
 
     <div id="trainer-panel" class="card hidden">
@@ -257,5 +322,6 @@
   <script src="pieces.js"></script>
   <script src="openings.js"></script>
   <script src="app.js"></script>
+  <script src="coach.js"></script>
 </body>
 </html>
