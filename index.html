@@ -64,14 +64,6 @@
       border-color: var(--green);
       color: #86efac;
     }
-
-    /* Hints Off State */
-    .app.hints-off #arrow-layer,
-    .app.hints-off #top-moves-list {
-      display: none !important;
-    }
-
-    /* Board Stage & Vertical Evaluation Bar */
     .board-stage {
       display: flex;
       align-items: stretch;
@@ -123,7 +115,6 @@
       z-index: 3;
       pointer-events: none;
     }
-
     .board-wrap {
       position: relative; flex: 1; aspect-ratio: 1 / 1;
       border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
@@ -153,46 +144,42 @@
       width: 82%; height: 82%; background: transparent;
       border: 4px solid rgba(15, 23, 42, 0.38);
     }
-
-    /* Tactical Radar Overlays (Green = Your Pieces, Red = Opponent Targets) */
     .square.tac-alert {
-      box-shadow: inset 0 0 0 3px #22c55e, inset 0 0 12px rgba(34, 197, 94, 0.45);
+      box-shadow: inset 0 0 0 3px rgba(34, 197, 94, 0.9);
+      background-image: radial-gradient(circle, rgba(34, 197, 94, 0.24) 0%, transparent 72%);
     }
     .square.tac-target {
-      box-shadow: inset 0 0 0 3px #ef4444, inset 0 0 12px rgba(239, 68, 68, 0.45);
+      box-shadow: inset 0 0 0 3px rgba(239, 68, 68, 0.9);
+      background-image: radial-gradient(circle, rgba(239, 68, 68, 0.24) 0%, transparent 72%);
     }
     .square.tac-xray {
-      box-shadow: inset 0 0 0 2.5px #f87171, inset 0 0 10px rgba(239, 68, 68, 0.35);
+      box-shadow: inset 0 0 0 3px rgba(239, 68, 68, 0.85);
     }
-
-    /* Attacker vs. Defender Counter Badges */
     .atk-badge {
       position: absolute;
       top: 2px;
       left: 2px;
       z-index: 5;
-      font-size: 9.5px;
+      font-size: 9px;
       font-weight: 800;
       font-family: monospace;
       line-height: 1;
       padding: 2px 4px;
       border-radius: 4px;
-      color: #ffffff;
       pointer-events: none;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.45);
     }
     .atk-badge.atk-danger {
-      background: #dc2626;
-      border: 1px solid #fecaca;
+      background: #ef4444;
+      color: #ffffff;
     }
     .atk-badge.atk-advantage {
-      background: #16a34a;
-      border: 1px solid #bbf7d0;
+      background: #22c55e;
+      color: #052e16;
     }
-    .square.has-atk-badge .coord-rank {
-      top: 17px;
+    .square:has(.atk-badge) .coord-rank {
+      top: 16px;
     }
-
     .piece {
       position: relative; z-index: 3; pointer-events: none;
       width: 100%; height: 100%;
@@ -224,28 +211,33 @@
       position: absolute; inset: 0; width: 100%; height: 100%;
       pointer-events: none; z-index: 4;
     }
-
-    /* Bottom Tactics Banner */
+    .app.hints-off svg.arrows,
+    .app.hints-off #top-moves-list {
+      display: none !important;
+    }
     .tactics-banner {
       background: var(--panel);
       border: 1px solid #334155;
-      border-left: 3px solid var(--green);
+      border-left: 3px solid var(--amber);
       border-radius: 10px;
       padding: 8px 11px;
       font-size: 12px;
-      line-height: 1.45;
+      line-height: 1.4;
       color: var(--text);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
     .tac-header {
       font-weight: 700;
-      color: #86efac;
-      margin-bottom: 4px;
+      color: #fcd34d;
+      font-size: 12px;
     }
     .tac-line {
-      padding: 2px 0;
-      color: #e2e8f0;
+      font-size: 12px;
+      color: var(--text);
+      padding-left: 4px;
     }
-
     .card {
       background: var(--panel); border-radius: 12px; padding: 11px 12px;
       display: flex; flex-direction: column; gap: 8px;
@@ -254,8 +246,6 @@
       display: flex; justify-content: space-between; align-items: center;
       font-size: 13px; font-weight: 600;
     }
-
-    /* Compact 3-Column Color-Coded Move Hotkey Buttons */
     .moves-list {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -266,53 +256,59 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: var(--panel-alt);
       padding: 8px 6px;
       border-radius: 9px;
-      border: 1.5px solid #334155;
       cursor: pointer;
       font-size: 13px;
       gap: 3px;
       text-align: center;
+      border: 1px solid transparent;
       transition: transform 0.1s ease;
     }
-    .hint-card:active { transform: scale(0.96); }
+    .hint-card:active {
+      transform: scale(0.96);
+    }
+    .hint-card:nth-child(1) {
+      background: rgba(34, 197, 94, 0.22);
+      border-color: #22c55e;
+      color: #dcfce7;
+    }
+    .hint-card:nth-child(2) {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: #3b82f6;
+      color: #dbeafe;
+    }
+    .hint-card:nth-child(3) {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: #f59e0b;
+      color: #fef3c7;
+    }
     .hint-card:only-child {
       grid-column: 1 / -1;
       flex-direction: row;
       justify-content: space-between;
       padding: 8px 10px;
     }
-    .hint-card:nth-child(1):not(:only-child) {
-      background: rgba(34, 197, 94, 0.16);
-      border-color: #22c55e;
-    }
-    .hint-card:nth-child(2) {
-      background: rgba(59, 130, 246, 0.16);
-      border-color: #3b82f6;
-    }
-    .hint-card:nth-child(3) {
-      background: rgba(245, 158, 11, 0.16);
-      border-color: #f59e0b;
-    }
-    .hint-card:not(:only-child) .rank-pill {
+    .rank-pill {
       display: none;
     }
-    .rank-pill {
-      font-size: 11px; font-weight: 700; color: #fff; padding: 2px 7px;
+    .hint-card:only-child .rank-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      padding: 2px 7px;
       border-radius: 999px;
     }
     .eval-tag {
-      font-family: monospace; font-size: 11.5px;
-      color: #cbd5e1; font-weight: 600;
-    }
-    .hint-card:only-child .eval-tag {
-      margin-left: auto;
+      font-family: monospace;
+      font-size: 11.5px;
+      font-weight: 700;
       padding: 2px 6px;
-      border-radius: 6px;
-      background: #14171d;
+      border-radius: 5px;
+      background: rgba(20, 23, 29, 0.65);
+      color: #f8fafc;
     }
-
     .trainer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .coach-box {
       background: var(--panel-alt); padding: 10px; border-radius: 8px;
@@ -363,7 +359,10 @@
     </div>
 
     <div class="controls">
-      <select id="elo-select" title="AI Estimated ELO">
+      <select id="elo-select" title="AI Opponent ELO">
+        <option value="200">200 ELO</option>
+        <option value="400">400 ELO</option>
+        <option value="600">600 ELO</option>
         <option value="800">800 ELO</option>
         <option value="1100">1100 ELO</option>
         <option value="1400" selected>1400 ELO</option>
@@ -371,7 +370,7 @@
         <option value="2100">2100 ELO</option>
         <option value="2800">2800+ ELO</option>
       </select>
-      <button id="btn-hints" class="ctrl active" title="Toggle Top-3 Move Arrows & Buttons">💡 Hints</button>
+      <button id="btn-hints" class="ctrl active" title="Toggle Top-3 Moves & Arrows">💡 Hints</button>
       <button id="btn-tactics" class="ctrl" title="Toggle Tactical Radar">⚡ Tactics</button>
       <button id="btn-flip" class="ctrl">⇅ Flip</button>
       <button id="btn-undo" class="ctrl">↶ Undo</button>
@@ -437,6 +436,7 @@
     </div>
   </div>
 
+  <script src="elo-override.js"></script>
   <script src="pieces.js"></script>
   <script src="openings.js"></script>
   <script src="app.js"></script>
