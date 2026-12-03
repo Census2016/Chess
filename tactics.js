@@ -1,25 +1,25 @@
-/* tactics.js - Live Tactical Motif Radar & Attacker/Defender Counter Badges */
+/* tactics.js - Tactical Radar & Consistent Attacker/Defender Advantage Counter */
 (function () {
-  let radarEnabled = false;
+  let tacticsEnabled = false;
 
-  const PIECE_NAMES = { P: 'Pawn', N: 'Knight', B: 'Bishop', R: 'Rook', Q: 'Queen', K: 'King' };
-  const PIECE_VALS = { P: 1, N: 3, B: 3.1, R: 5, Q: 9, K: 100 };
-
-  const PATH_SIGNATURES = [
-    { type: 'K', sig: 'M22.5 11.63V6' },
-    { type: 'Q', sig: 'M9 26c8.5-1.5 21-1.5 27 0' },
-    { type: 'R', sig: 'M9 39h27v-3H9v3z' },
-    { type: 'B', sig: 'M9 36c3.39-.97 10.11.43 13.5-2' },
-    { type: 'N', sig: 'M22 10c10.5 1 16.5 8 16 29H15' },
-    { type: 'P', sig: 'M22.5 9c-2.21 0-4 1.79-4 4' }
+  const SVG_TYPE_SIGNATURES = [
+    ['K', 'M22.5 11.63V6'],
+    ['Q', 'M9 26c8.5-1.5 21-1.5 27 0'],
+    ['R', 'M9 39h27v-3H9v3'],
+    ['B', 'M9 36c3.39-.97'],
+    ['N', 'M22 10c10.5 1 16.5 8'],
+    ['P', 'M22.5 9c-2.21 0-4 1.79-4 4']
   ];
 
-  const UNICODE_MAP = {
+  const UNICODE_TYPE_MAP = {
     '♔': 'K', '♕': 'Q', '♖': 'R', '♗': 'B', '♘': 'N', '♙': 'P',
     '♚': 'K', '♛': 'Q', '♜': 'R', '♝': 'B', '♞': 'N', '♟': 'P'
   };
 
-  function identifyPiece(sqEl) {
+  const PIECE_NAMES = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' };
+  const PIECE_VALS = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
+
+  function detectPieceFromSquare(sqEl) {
     const pEl = sqEl.querySelector('.piece');
     if (!pEl) return null;
 
@@ -33,110 +33,85 @@
     const svg = pEl.querySelector('svg');
     if (svg) {
       const html = svg.innerHTML;
-      for (const item of PATH_SIGNATURES) {
-        if (html.includes(item.sig)) return color + item.type;
+      for (const [type, sig] of SVG_TYPE_SIGNATURES) {
+        if (html.includes(sig)) return color + type;
       }
     }
 
     const txt = pEl.textContent.trim();
-    if (UNICODE_MAP[txt]) return color + UNICODE_MAP[txt];
+    if (UNICODE_TYPE_MAP[txt]) return color + UNICODE_TYPE_MAP[txt];
     return null;
   }
 
   function readBoardFromDOM() {
     const board = Array.from({ length: 8 }, () => Array(8).fill(null));
-    const sqMap = {};
+    const sqMap = Array.from({ length: 8 }, () => Array(8).fill(null));
     const squares = document.querySelectorAll('#chessboard .square');
     squares.forEach((sq) => {
       const r = parseInt(sq.dataset.r, 10);
       const c = parseInt(sq.dataset.c, 10);
       if (isNaN(r) || isNaN(c)) return;
-      sqMap[`${r},${c}`] = sq;
-      board[r][c] = identifyPiece(sq);
+      sqMap[r][c] = sq;
+      board[r][c] = detectPieceFromSquare(sq);
     });
     return { board, sqMap };
-  }
-
-  function inBounds(r, c) {
-    return r >= 0 && r < 8 && c >= 0 && c < 8;
   }
 
   function sqName(r, c) {
     return String.fromCharCode(97 + c) + (8 - r);
   }
 
-  function getPlayerColor() {
-    const sel = document.getElementById('player-color');
-    return sel ? sel.value : 'w';
+  function inBounds(r, c) {
+    return r >= 0 && r < 8 && c >= 0 && c < 8;
   }
 
   function getActiveTurn() {
-    const statusEl = document.getElementById('game-status');
-    if (!statusEl) return getPlayerColor();
-    const txt = statusEl.textContent || '';
-    if (txt.includes('Black to move')) return 'b';
-    if (txt.includes('White to move')) return 'w';
-    return getPlayerColor();
+    const status = document.getElementById('game-status');
+    if (status && status.textContent.toLowerCase().includes('black to move')) return 'b';
+    return 'w';
   }
 
-  function isSliderCompatible(pieceType, dr, dc) {
-    const isOrth = dr === 0 || dc === 0;
-    const isDiag = Math.abs(dr) === Math.abs(dc);
-    if (pieceType === 'Q') return isOrth || isDiag;
-    if (pieceType === 'R') return isOrth;
-    if (pieceType === 'B') return isDiag;
-    return false;
+  function getUserColor() {
+    const sel = document.getElementById('player-color');
+    return sel && sel.value === 'b' ? 'b' : 'w';
   }
 
-  // Counts direct attackers + aligned behind-piece X-ray battery attackers of `byColor` on (r, c)
-  function countAttackersWithBatteries(board, r, c, byColor) {
-    const list = [];
+  /* Count direct + aligned battery attackers/defenders of (r, c) by `byColor` */
+  function countControl(board, r, c, byColor) {
+    let count = 0;
 
     // Pawns
     const pawnDir = byColor === 'w' ? 1 : -1;
     for (const dc of [-1, 1]) {
-      const pr = r + pawnDir;
-      const pc = c + dc;
-      if (inBounds(pr, pc) && board[pr][pc] === byColor + 'P') {
-        list.push({ r: pr, c: pc, piece: byColor + 'P', xray: false });
-      }
+      const pr = r + pawnDir, pc = c + dc;
+      if (inBounds(pr, pc) && board[pr][pc] === byColor + 'P') count++;
     }
 
     // Knights
-    const kOffsets = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+    const kOffsets = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
     for (const [dr, dc] of kOffsets) {
-      const nr = r + dr;
-      const nc = c + dc;
-      if (inBounds(nr, nc) && board[nr][nc] === byColor + 'N') {
-        list.push({ r: nr, c: nc, piece: byColor + 'N', xray: false });
-      }
+      const nr = r + dr, nc = c + dc;
+      if (inBounds(nr, nc) && board[nr][nc] === byColor + 'N') count++;
     }
 
     // King
     for (let dr = -1; dr <= 1; dr++) {
       for (let dc = -1; dc <= 1; dc++) {
         if (dr === 0 && dc === 0) continue;
-        const kr = r + dr;
-        const kc = c + dc;
-        if (inBounds(kr, kc) && board[kr][kc] === byColor + 'K') {
-          list.push({ r: kr, c: kc, piece: byColor + 'K', xray: false });
-        }
+        const kr = r + dr, kc = c + dc;
+        if (inBounds(kr, kc) && board[kr][kc] === byColor + 'K') count++;
       }
     }
 
-    // Sliding rays (direct + aligned same-color battery pieces behind the first attacker)
-    const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
-    for (const [dr, dc] of dirs) {
-      let nr = r + dr;
-      let nc = c + dc;
-      let seenFriendlySlider = false;
-
+    // Orthogonal sliders + X-ray batteries (Rooks / Queens)
+    const orth = [[-1,0],[1,0],[0,-1],[0,1]];
+    for (const [dr, dc] of orth) {
+      let nr = r + dr, nc = c + dc;
       while (inBounds(nr, nc)) {
         const p = board[nr][nc];
         if (p) {
-          if (p[0] === byColor && isSliderCompatible(p[1], dr, dc)) {
-            list.push({ r: nr, c: nc, piece: p, xray: seenFriendlySlider });
-            seenFriendlySlider = true;
+          if (p === byColor + 'R' || p === byColor + 'Q') {
+            count++;
           } else {
             break;
           }
@@ -146,365 +121,80 @@
       }
     }
 
-    return list;
-  }
-
-  function findKing(board, color) {
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        if (board[r][c] === color + 'K') return { r, c };
+    // Diagonal sliders + X-ray batteries (Bishops / Queens)
+    const diag = [[-1,-1],[-1,1],[1,-1],[1,1]];
+    for (const [dr, dc] of diag) {
+      let nr = r + dr, nc = c + dc;
+      while (inBounds(nr, nc)) {
+        const p = board[nr][nc];
+        if (p) {
+          if (p === byColor + 'B' || p === byColor + 'Q') {
+            count++;
+          } else {
+            break;
+          }
+        }
+        nr += dr;
+        nc += dc;
       }
     }
-    return null;
+
+    return count;
   }
 
-  function generatePieceMoves(board, r, c) {
+  function getPieceReach(board, r, c) {
     const p = board[r][c];
     if (!p) return [];
-    const color = p[0];
+    const color = p[0], type = p[1];
     const opp = color === 'w' ? 'b' : 'w';
-    const type = p[1];
-    const moves = [];
+    const hits = [];
+
+    const pushIfValid = (nr, nc) => {
+      if (!inBounds(nr, nc)) return false;
+      const target = board[nr][nc];
+      if (!target) {
+        hits.push({ r: nr, c: nc, target: null });
+        return true;
+      }
+      if (target[0] === opp) {
+        hits.push({ r: nr, c: nc, target });
+      }
+      return false;
+    };
 
     if (type === 'P') {
       const dir = color === 'w' ? -1 : 1;
-      const startRank = color === 'w' ? 6 : 1;
-      if (inBounds(r + dir, c) && !board[r + dir][c]) {
-        moves.push({ r: r + dir, c });
-        if (r === startRank && !board[r + 2 * dir][c]) {
-          moves.push({ r: r + 2 * dir, c });
-        }
-      }
       for (const dc of [-1, 1]) {
-        const nr = r + dir;
-        const nc = c + dc;
+        const nr = r + dir, nc = c + dc;
         if (inBounds(nr, nc) && board[nr][nc] && board[nr][nc][0] === opp) {
-          moves.push({ r: nr, c: nc });
+          hits.push({ r: nr, c: nc, target: board[nr][nc] });
         }
       }
     } else if (type === 'N') {
-      const offsets = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
-      for (const [dr, dc] of offsets) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (inBounds(nr, nc) && (!board[nr][nc] || board[nr][nc][0] === opp)) {
-          moves.push({ r: nr, c: nc });
-        }
-      }
+      [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(([dr, dc]) => pushIfValid(r + dr, c + dc));
     } else if (type === 'K') {
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = r + dr;
-          const nc = c + dc;
-          if (inBounds(nr, nc) && (!board[nr][nc] || board[nr][nc][0] === opp)) {
-            moves.push({ r: nr, c: nc });
-          }
+          if (dr || dc) pushIfValid(r + dr, c + dc);
         }
       }
     } else {
-      const dirs = type === 'R'
-        ? [[-1, 0], [1, 0], [0, -1], [0, 1]]
-        : type === 'B'
-          ? [[-1, -1], [-1, 1], [1, -1], [1, 1]]
-          : [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+      const dirs = type === 'R' ? [[-1,0],[1,0],[0,-1],[0,1]]
+                 : type === 'B' ? [[-1,-1],[-1,1],[1,-1],[1,1]]
+                 : [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
       for (const [dr, dc] of dirs) {
-        let nr = r + dr;
-        let nc = c + dc;
+        let nr = r + dr, nc = c + dc;
         while (inBounds(nr, nc)) {
-          const target = board[nr][nc];
-          if (!target) {
-            moves.push({ r: nr, c: nc });
-          } else {
-            if (target[0] === opp) moves.push({ r: nr, c: nc });
-            break;
-          }
+          if (!pushIfValid(nr, nc)) break;
           nr += dr;
           nc += dc;
         }
       }
     }
-    return moves;
+    return hits;
   }
 
-  function analyzeBoardTactics(board, side) {
-    const opp = side === 'w' ? 'b' : 'w';
-    const alerts = [];
-    const highlights = [];
-    const seenKeys = new Set();
-    const counters = [];
-
-    function addMotif(key, text, sqList) {
-      if (seenKeys.has(key)) return;
-      seenKeys.add(key);
-      alerts.push(text);
-      for (const item of sqList) {
-        highlights.push(item);
-      }
-    }
-
-    // 0. Attacker vs. Defender Counter Badges on all occupied squares
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = board[r][c];
-        if (!p || p[1] === 'K') continue;
-        const owner = p[0];
-        const enemy = owner === 'w' ? 'b' : 'w';
-
-        const attackers = countAttackersWithBatteries(board, r, c, enemy);
-        const defenders = countAttackersWithBatteries(board, r, c, owner);
-        const net = attackers.length - defenders.length;
-
-        if (net > 0) {
-          const isEnemyPiece = owner === opp;
-          counters.push({
-            r,
-            c,
-            net,
-            variant: isEnemyPiece ? 'green' : 'red',
-            title: isEnemyPiece
-              ? `${PIECE_NAMES[p[1]]} on ${sqName(r, c)}: ${attackers.length} attacker(s) vs ${defenders.length} defender(s) (+${net} advantage)`
-              : `Your ${PIECE_NAMES[p[1]]} on ${sqName(r, c)} is under-defended: ${attackers.length} attacker(s) vs ${defenders.length} defender(s) (+${net} danger)`
-          });
-        }
-      }
-    }
-
-    // 1. Check Stockfish Top-1 evaluation for forced mate alerts
-    const firstEvalEl = document.querySelector('#top-moves-list .eval-tag');
-    if (firstEvalEl) {
-      const evalTxt = firstEvalEl.textContent.trim();
-      if (evalTxt.includes('M')) {
-        const isWhiteMate = evalTxt.startsWith('+');
-        if ((side === 'w' && isWhiteMate) || (side === 'b' && !isWhiteMate)) {
-          const oppKing = findKing(board, opp);
-          addMotif(
-            'forced-mate',
-            `Forced Checkmate (${evalTxt.replace('+', '')}): Forcing mating sequence available`,
-            oppKing ? [{ r: oppKing.r, c: oppKing.c, cls: 'tac-target' }] : []
-          );
-        }
-      }
-    }
-
-    // 2. Pins, Skewers, and Discovered Attacks along orthogonal & diagonal rays
-    const allDirs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = board[r][c];
-        if (!p || p[0] !== side) continue;
-        const type = p[1];
-        if (type !== 'R' && type !== 'B' && type !== 'Q') continue;
-
-        for (const [dr, dc] of allDirs) {
-          if (!isSliderCompatible(type, dr, dc)) continue;
-
-          const rayPieces = [];
-          let nr = r + dr;
-          let nc = c + dc;
-          while (inBounds(nr, nc)) {
-            if (board[nr][nc]) {
-              rayPieces.push({ r: nr, c: nc, piece: board[nr][nc] });
-              if (rayPieces.length === 2) break;
-            }
-            nr += dr;
-            nc += dc;
-          }
-
-          if (rayPieces.length === 2) {
-            const first = rayPieces[0];
-            const second = rayPieces[1];
-
-            // Pin or Skewer
-            if (first.piece[0] === opp && second.piece[0] === opp) {
-              const v1 = PIECE_VALS[first.piece[1]];
-              const v2 = PIECE_VALS[second.piece[1]];
-              if (second.piece[1] === 'K' || v2 > v1) {
-                const pinKind = second.piece[1] === 'K' ? 'Absolute Pin' : 'Relative Pin';
-                addMotif(
-                  `pin-${r}-${c}-${first.r}-${first.c}`,
-                  `${pinKind}: ${PIECE_NAMES[type]} (${sqName(r, c)}) pins ${PIECE_NAMES[first.piece[1]]} (${sqName(first.r, first.c)}) to ${PIECE_NAMES[second.piece[1]]}`,
-                  [
-                    { r, c, cls: 'tac-alert' },
-                    { r: first.r, c: first.c, cls: 'tac-xray' },
-                    { r: second.r, c: second.c, cls: 'tac-target' }
-                  ]
-                );
-              } else if (v1 > v2 && v1 >= 5) {
-                addMotif(
-                  `skewer-${r}-${c}-${first.r}-${first.c}`,
-                  `Skewer: ${PIECE_NAMES[type]} (${sqName(r, c)}) skewers ${PIECE_NAMES[first.piece[1]]} (${sqName(first.r, first.c)}) to ${PIECE_NAMES[second.piece[1]]}`,
-                  [
-                    { r, c, cls: 'tac-alert' },
-                    { r: first.r, c: first.c, cls: 'tac-target' },
-                    { r: second.r, c: second.c, cls: 'tac-xray' }
-                  ]
-                );
-              }
-            }
-
-            // Discovered Attack / Double Check
-            if (first.piece[0] === side && second.piece[0] === opp) {
-              const targetVal = PIECE_VALS[second.piece[1]];
-              const secondDefenders = countAttackersWithBatteries(board, second.r, second.c, opp);
-              if (second.piece[1] === 'K' || targetVal >= 3 || secondDefenders.length === 0) {
-                const label = second.piece[1] === 'K' ? 'Discovered Check / Double Check' : 'Discovered Attack';
-                addMotif(
-                  `disc-${first.r}-${first.c}-${second.r}-${second.c}`,
-                  `${label}: Moving ${PIECE_NAMES[first.piece[1]]} (${sqName(first.r, first.c)}) unleashes ${PIECE_NAMES[type]} on ${PIECE_NAMES[second.piece[1]]} (${sqName(second.r, second.c)})`,
-                  [
-                    { r: first.r, c: first.c, cls: 'tac-alert' },
-                    { r: second.r, c: second.c, cls: 'tac-target' }
-                  ]
-                );
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // 3. Direct Attacks on Undefended Pieces & Overloaded Defenders
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const target = board[r][c];
-        if (!target || target[0] !== opp || target[1] === 'K') continue;
-
-        const attackers = countAttackersWithBatteries(board, r, c, side);
-        if (attackers.length === 0) continue;
-
-        const defenders = countAttackersWithBatteries(board, r, c, opp);
-        const atk = attackers[0];
-
-        if (defenders.length === 0) {
-          addMotif(
-            `hanging-${r}-${c}`,
-            `Undefended Piece: ${PIECE_NAMES[atk.piece[1]]} (${sqName(atk.r, atk.c)}) attacks loose ${PIECE_NAMES[target[1]]} on ${sqName(r, c)}`,
-            [
-              { r: atk.r, c: atk.c, cls: 'tac-alert' },
-              { r, c, cls: 'tac-target' }
-            ]
-          );
-        } else if (attackers.length > defenders.length) {
-          addMotif(
-            `outnumbered-${r}-${c}`,
-            `Outnumbered Target: ${PIECE_NAMES[target[1]]} on ${sqName(r, c)} has ${attackers.length} attackers vs ${defenders.length} defender(s)`,
-            [
-              { r: atk.r, c: atk.c, cls: 'tac-alert' },
-              { r, c, cls: 'tac-target' }
-            ]
-          );
-        } else if (defenders.length === 1 && defenders[0].piece[1] !== 'K') {
-          const def = defenders[0];
-          let defendedCount = 0;
-          for (let tr = 0; tr < 8; tr++) {
-            for (let tc = 0; tc < 8; tc++) {
-              const ally = board[tr][tc];
-              if (!ally || ally[0] !== opp || (tr === r && tc === c)) continue;
-              const allyAttackers = countAttackersWithBatteries(board, tr, tc, side);
-              if (allyAttackers.length > 0) {
-                const allyDefs = countAttackersWithBatteries(board, tr, tc, opp);
-                if (allyDefs.some((d) => d.r === def.r && d.c === def.c)) {
-                  defendedCount++;
-                }
-              }
-            }
-          }
-          if (defendedCount >= 1) {
-            addMotif(
-              `overload-${def.r}-${def.c}`,
-              `Overloaded Defender / Deflection: ${PIECE_NAMES[def.piece[1]]} (${sqName(def.r, def.c)}) is tied down defending multiple attacked pieces`,
-              [
-                { r: def.r, c: def.c, cls: 'tac-target' },
-                { r, c, cls: 'tac-alert' }
-              ]
-            );
-          }
-        }
-      }
-    }
-
-    // 4. One-Move Forks & Double Attacks
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = board[r][c];
-        if (!p || p[0] !== side || p[1] === 'K') continue;
-        const candMoves = generatePieceMoves(board, r, c);
-
-        for (const mv of candMoves) {
-          const destDefenders = countAttackersWithBatteries(board, mv.r, mv.c, opp);
-          if (destDefenders.length > 0 && PIECE_VALS[p[1]] > 1) continue;
-
-          const sim = board.map((row) => [...row]);
-          sim[mv.r][mv.c] = p;
-          sim[r][c] = null;
-
-          const targets = [];
-          for (let tr = 0; tr < 8; tr++) {
-            for (let tc = 0; tc < 8; tc++) {
-              const tp = sim[tr][tc];
-              if (!tp || tp[0] !== opp) continue;
-              const atks = countAttackersWithBatteries(sim, tr, tc, side);
-              if (atks.some((a) => a.r === mv.r && a.c === mv.c)) {
-                const tDefs = countAttackersWithBatteries(sim, tr, tc, opp);
-                if (tp[1] === 'K' || PIECE_VALS[tp[1]] > PIECE_VALS[p[1]] || tDefs.length === 0) {
-                  targets.push({ r: tr, c: tc, piece: tp });
-                }
-              }
-            }
-          }
-
-          if (targets.length >= 2) {
-            const hasKing = targets.some((t) => t.piece[1] === 'K');
-            const forkTitle = hasKing ? 'Royal Fork / Double Attack' : 'Fork Threat';
-            const tDesc = targets.slice(0, 2).map((t) => `${PIECE_NAMES[t.piece[1]]} (${sqName(t.r, t.c)})`).join(' & ');
-            addMotif(
-              `fork-${r}-${c}-${mv.r}-${mv.c}`,
-              `${forkTitle}: ${PIECE_NAMES[p[1]]} to ${sqName(mv.r, mv.c)} forks ${tDesc}`,
-              [
-                { r, c, cls: 'tac-alert' },
-                { r: targets[0].r, c: targets[0].c, cls: 'tac-target' },
-                { r: targets[1].r, c: targets[1].c, cls: 'tac-target' }
-              ]
-            );
-            break;
-          }
-        }
-      }
-    }
-
-    // 5. Back-Rank Mate Vulnerability (only if attacking side actually has a Rook or Queen)
-    const hasHeavyPiece = board.some((row) =>
-      row.some((p) => p && p[0] === side && (p[1] === 'R' || p[1] === 'Q'))
-    );
-    const oppKing = findKing(board, opp);
-    const backRank = opp === 'w' ? 7 : 0;
-    const escapeRank = opp === 'w' ? 6 : 1;
-    if (hasHeavyPiece && oppKing && oppKing.r === backRank) {
-      let hasLuft = false;
-      for (const dc of [-1, 0, 1]) {
-        const ec = oppKing.c + dc;
-        if (inBounds(escapeRank, ec)) {
-          const blocker = board[escapeRank][ec];
-          if (!blocker || blocker[0] !== opp) {
-            hasLuft = true;
-            break;
-          }
-        }
-      }
-      if (!hasLuft) {
-        addMotif(
-          `backrank-${opp}`,
-          `Back-Rank Threat: ${opp === 'w' ? 'White' : 'Black'}'s king on ${sqName(oppKing.r, oppKing.c)} lacks luft on the back rank`,
-          [{ r: oppKing.r, c: oppKing.c, cls: 'tac-target' }]
-        );
-      }
-    }
-
-    return { alerts, highlights, counters };
-  }
-
-  function clearOverlays() {
+  function clearTacticsOverlay() {
     document.querySelectorAll('#chessboard .square').forEach((sq) => {
       sq.classList.remove('tac-alert', 'tac-target', 'tac-xray');
       const oldBadge = sq.querySelector('.atk-badge');
@@ -512,60 +202,244 @@
     });
   }
 
-  function renderTacticsRadar() {
-    const banner = document.getElementById('tactics-banner');
-    const btn = document.getElementById('btn-tactics');
-    if (btn) btn.classList.toggle('active', radarEnabled);
+  function renderAttackerDefenderBadges(board, sqMap) {
+    const userColor = getUserColor();
+    const enemyColor = userColor === 'w' ? 'b' : 'w';
 
-    if (!radarEnabled) {
-      clearOverlays();
-      if (banner) banner.classList.add('hidden');
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = board[r][c];
+        if (!piece || piece[1] === 'K') continue;
+
+        const pieceOwner = piece[0];
+        const attackerColor = pieceOwner === 'w' ? 'b' : 'w';
+
+        // Only display a badge when the piece is actively being attacked by at least 1 enemy piece
+        const enemyAttackCount = countControl(board, r, c, attackerColor);
+        if (enemyAttackCount === 0) continue;
+
+        const userControl = countControl(board, r, c, userColor);
+        const enemyControl = countControl(board, r, c, enemyColor);
+        const diff = userControl - enemyControl;
+
+        if (diff === 0) continue;
+
+        const badge = document.createElement('span');
+        const userHasAdvantage = diff > 0;
+        badge.className = `atk-badge ${userHasAdvantage ? 'atk-advantage' : 'atk-danger'}`;
+        badge.textContent = `+${Math.abs(diff)}`;
+        badge.title = userHasAdvantage
+          ? `Your side leads control by +${diff} (${userControl} vs ${enemyControl})`
+          : `Opponent leads control by +${Math.abs(diff)} (${enemyControl} vs ${userControl})`;
+
+        if (sqMap[r][c]) {
+          sqMap[r][c].appendChild(badge);
+        }
+      }
+    }
+  }
+
+  function scanTactics() {
+    clearTacticsOverlay();
+    const banner = document.getElementById('tactics-banner');
+    if (!banner) return;
+
+    if (!tacticsEnabled) {
+      banner.classList.add('hidden');
       return;
     }
 
+    banner.classList.remove('hidden');
     const { board, sqMap } = readBoardFromDOM();
-    const activeSide = getActiveTurn();
-    const { alerts, highlights, counters } = analyzeBoardTactics(board, activeSide);
+    if (!sqMap[0][0]) return;
 
-    clearOverlays();
+    // 1. Render Attacker vs. Defender +N counters (Green = User leads, Red = Enemy leads)
+    renderAttackerDefenderBadges(board, sqMap);
 
-    for (const h of highlights) {
-      const sq = sqMap[`${h.r},${h.c}`];
-      if (sq) sq.classList.add(h.cls);
-    }
+    // 2. Scan tactical motifs for the side to move
+    const turn = getActiveTurn();
+    const opp = turn === 'w' ? 'b' : 'w';
+    const foundTactics = [];
+    const seenKeys = new Set();
 
-    for (const item of counters) {
-      const sq = sqMap[`${item.r},${item.c}`];
-      if (!sq) continue;
-      const badge = document.createElement('span');
-      badge.className = `atk-badge ${item.variant}`;
-      badge.textContent = `+${item.net}`;
-      badge.title = item.title;
-      sq.appendChild(badge);
-    }
+    const addTactic = (key, text, alertSqs = [], targetSqs = [], xraySqs = []) => {
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      foundTactics.push(text);
+      alertSqs.forEach(([r, c]) => sqMap[r][c] && sqMap[r][c].classList.add('tac-alert'));
+      targetSqs.forEach(([r, c]) => sqMap[r][c] && sqMap[r][c].classList.add('tac-target'));
+      xraySqs.forEach(([r, c]) => sqMap[r][c] && sqMap[r][c].classList.add('tac-xray'));
+    };
 
-    if (banner) {
-      banner.classList.remove('hidden');
-      banner.innerHTML = '';
-
-      const header = document.createElement('div');
-      header.className = 'tac-header';
-      header.textContent = `⚡ Tactics (${activeSide === 'w' ? 'White' : 'Black'}):`;
-      banner.appendChild(header);
-
-      if (alerts.length > 0) {
-        alerts.slice(0, 5).forEach((text) => {
-          const line = document.createElement('div');
-          line.className = 'tac-line';
-          line.textContent = text;
-          banner.appendChild(line);
-        });
-      } else {
-        const line = document.createElement('div');
-        line.className = 'tac-line tac-muted';
-        line.textContent = 'No immediate tactical motifs—focus on piece coordination & king safety.';
-        banner.appendChild(line);
+    const firstEval = document.querySelector('#top-moves-list .eval-tag');
+    if (firstEval && firstEval.textContent.includes('M')) {
+      const mTxt = firstEval.textContent.trim();
+      const isWhiteMate = mTxt.startsWith('+');
+      if ((turn === 'w' && isWhiteMate) || (turn === 'b' && !isWhiteMate)) {
+        addTactic('mate-seq', `Forced checkmate sequence available (${mTxt})`);
       }
+    }
+
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p || p[0] !== turn) continue;
+        const type = p[1];
+        const fromSq = sqName(r, c);
+        const hits = getPieceReach(board, r, c);
+        const enemyTargets = hits.filter((h) => h.target);
+
+        if (enemyTargets.length >= 2) {
+          const valTargets = enemyTargets.filter(
+            (t) => PIECE_VALS[t.target[1]] > PIECE_VALS[type] || countControl(board, t.r, t.c, opp) === 0
+          );
+          if (valTargets.length >= 2) {
+            const desc = valTargets.map((t) => `${PIECE_NAMES[t.target[1]]} on ${sqName(t.r, t.c)}`).join(' & ');
+            addTactic(`fork-${fromSq}`, `Fork / double attack by ${PIECE_NAMES[type]} (${fromSq}) on ${desc}`, [[r, c]], valTargets.map((t) => [t.r, t.c]));
+          }
+        }
+
+        for (const t of enemyTargets) {
+          const tType = t.target[1];
+          if (tType === 'K') continue;
+          const defenders = countControl(board, t.r, t.c, opp);
+          const attackers = countControl(board, t.r, t.c, turn);
+          const isCheck = getPieceReach(board, t.r, t.c).some((x) => x.target === opp + 'K');
+
+          if (defenders === 0) {
+            addTactic(
+              `loose-${sqName(t.r, t.c)}`,
+              `Undefended ${PIECE_NAMES[tType]} on ${sqName(t.r, t.c)} attacked by ${PIECE_NAMES[type]} (${fromSq})${isCheck ? ' with check' : ''}`,
+              [[r, c]],
+              [[t.r, t.c]]
+            );
+          } else if (PIECE_VALS[tType] > PIECE_VALS[type] || attackers > defenders) {
+            addTactic(
+              `win-${fromSq}-${sqName(t.r, t.c)}`,
+              `Winning capture: ${PIECE_NAMES[type]} (${fromSq}) attacks ${PIECE_NAMES[tType]} on ${sqName(t.r, t.c)} (${attackers} attackers vs ${defenders} defenders)`,
+              [[r, c]],
+              [[t.r, t.c]]
+            );
+          }
+        }
+
+        if (type === 'N') {
+          for (const h of hits.filter((x) => !x.target)) {
+            const forkHits = [];
+            [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(([dr, dc]) => {
+              const nr = h.r + dr, nc = h.c + dc;
+              if (inBounds(nr, nc) && board[nr][nc] && board[nr][nc][0] === opp) {
+                const tt = board[nr][nc][1];
+                if (tt === 'K' || tt === 'Q' || tt === 'R') {
+                  forkHits.push({ r: nr, c: nc, type: tt });
+                }
+              }
+            });
+            if (forkHits.length >= 2 && countControl(board, h.r, h.c, opp) === 0) {
+              const names = forkHits.map((f) => `${PIECE_NAMES[f.type]} (${sqName(f.r, f.c)})`).join(' & ');
+              addTactic(
+                `nfork-${sqName(h.r, h.c)}`,
+                `Knight fork threat: N${sqName(h.r, h.c)} forks ${names}`,
+                [[r, c]],
+                forkHits.map((f) => [f.r, f.c])
+              );
+            }
+          }
+        }
+
+        if (type === 'B' || type === 'R' || type === 'Q') {
+          const dirs = type === 'R' ? [[-1,0],[1,0],[0,-1],[0,1]]
+                     : type === 'B' ? [[-1,-1],[-1,1],[1,-1],[1,1]]
+                     : [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+          for (const [dr, dc] of dirs) {
+            let nr = r + dr, nc = c + dc;
+            let first = null, second = null;
+            while (inBounds(nr, nc)) {
+              const cell = board[nr][nc];
+              if (cell) {
+                if (!first) first = { r: nr, c: nc, p: cell };
+                else { second = { r: nr, c: nc, p: cell }; break; }
+              }
+              nr += dr;
+              nc += dc;
+            }
+            if (first && second && first.p[0] === opp && second.p[0] === opp) {
+              const v1 = PIECE_VALS[first.p[1]];
+              const v2 = PIECE_VALS[second.p[1]];
+              if (second.p[1] === 'K' || v2 > v1) {
+                addTactic(
+                  `pin-${fromSq}-${sqName(first.r, first.c)}`,
+                  `${second.p[1] === 'K' ? 'Absolute pin' : 'Pin'} by ${PIECE_NAMES[type]} (${fromSq}) on ${PIECE_NAMES[first.p[1]]} (${sqName(first.r, first.c)}) against ${PIECE_NAMES[second.p[1]]} (${sqName(second.r, second.c)})`,
+                  [[r, c]],
+                  [[first.r, first.c]],
+                  [[second.r, second.c]]
+                );
+              } else if (v1 > v2 && (first.p[1] === 'K' || v1 >= 5)) {
+                addTactic(
+                  `skewer-${fromSq}-${sqName(first.r, first.c)}`,
+                  `Skewer by ${PIECE_NAMES[type]} (${fromSq}) through ${PIECE_NAMES[first.p[1]]} (${sqName(first.r, first.c)}) onto ${PIECE_NAMES[second.p[1]]} (${sqName(second.r, second.c)})`,
+                  [[r, c]],
+                  [[first.r, first.c]],
+                  [[second.r, second.c]]
+                );
+              }
+            }
+            if (first && second && first.p[0] === turn && second.p[0] === opp && (second.p[1] === 'K' || PIECE_VALS[second.p[1]] >= 5)) {
+              addTactic(
+                `disc-${sqName(first.r, first.c)}`,
+                `Discovered attack / double-check battery: moving ${PIECE_NAMES[first.p[1]]} (${sqName(first.r, first.c)}) unleashes ${PIECE_NAMES[type]} (${fromSq}) on ${PIECE_NAMES[second.p[1]]} (${sqName(second.r, second.c)})`,
+                [[r, c], [first.r, first.c]],
+                [[second.r, second.c]]
+              );
+            }
+          }
+        }
+      }
+    }
+
+    const oppHasHeavyPiece = board.some((row) => row.some((p) => p === opp + 'R' || p === opp + 'Q'));
+    const turnHasHeavyPiece = board.some((row) => row.some((p) => p === turn + 'R' || p === turn + 'Q'));
+    const oppBackRank = opp === 'w' ? 7 : 0;
+    const turnBackRank = turn === 'w' ? 7 : 0;
+
+    if (turnHasHeavyPiece) {
+      for (let c = 0; c < 8; c++) {
+        if (board[oppBackRank][c] === opp + 'K') {
+          const escapeRank = opp === 'w' ? 6 : 1;
+          const trapped = [c - 1, c, c + 1].every(
+            (ec) => !inBounds(escapeRank, ec) || (board[escapeRank][ec] && board[escapeRank][ec][0] === opp)
+          );
+          const backRankDefended = countControl(board, oppBackRank, c, opp) > 0;
+          if (trapped && !backRankDefended) {
+            addTactic('backrank-opp', `Back-rank mate threat against ${opp === 'w' ? 'White' : 'Black'}'s boxed-in king on ${sqName(oppBackRank, c)}`, [], [[oppBackRank, c]]);
+          }
+        }
+      }
+    }
+
+    if (oppHasHeavyPiece) {
+      for (let c = 0; c < 8; c++) {
+        if (board[turnBackRank][c] === turn + 'K') {
+          const escapeRank = turn === 'w' ? 6 : 1;
+          const trapped = [c - 1, c, c + 1].every(
+            (ec) => !inBounds(escapeRank, ec) || (board[escapeRank][ec] && board[escapeRank][ec][0] === turn)
+          );
+          if (trapped) {
+            addTactic('backrank-self', `Back-rank vulnerability on ${sqName(turnBackRank, c)} — create luft or guard the 1st/8th rank`, [[turnBackRank, c]]);
+          }
+        }
+      }
+    }
+
+    const sideLabel = turn === 'w' ? 'White' : 'Black';
+    if (foundTactics.length > 0) {
+      const linesHtml = foundTactics
+        .slice(0, 5)
+        .map((t) => `<div class="tac-line">• ${t}</div>`)
+        .join('');
+      banner.innerHTML = `<div class="tac-header">⚡ Tactics (${sideLabel}):</div>${linesHtml}`;
+    } else {
+      banner.innerHTML = `<div class="tac-header">⚡ Tactics (${sideLabel}):</div><div class="tac-line">• No immediate tactical strikes detected — focus on solid development and king safety.</div>`;
     }
   }
 
@@ -573,29 +447,26 @@
     const btn = document.getElementById('btn-tactics');
     if (btn) {
       btn.addEventListener('click', () => {
-        radarEnabled = !radarEnabled;
-        renderTacticsRadar();
+        tacticsEnabled = !tacticsEnabled;
+        btn.classList.toggle('active', tacticsEnabled);
+        scanTactics();
       });
     }
 
     const boardEl = document.getElementById('chessboard');
     if (boardEl) {
-      const observer = new MutationObserver(() => {
-        if (radarEnabled) {
-          setTimeout(renderTacticsRadar, 15);
-        }
+      const obs = new MutationObserver(() => {
+        if (tacticsEnabled) scanTactics();
       });
-      observer.observe(boardEl, { childList: true });
+      obs.observe(boardEl, { childList: true });
     }
 
-    const topMovesEl = document.getElementById('top-moves-list');
-    if (topMovesEl) {
-      const moveObserver = new MutationObserver(() => {
-        if (radarEnabled) {
-          setTimeout(renderTacticsRadar, 15);
-        }
+    const topList = document.getElementById('top-moves-list');
+    if (topList) {
+      const topObs = new MutationObserver(() => {
+        if (tacticsEnabled) scanTactics();
       });
-      moveObserver.observe(topMovesEl, { childList: true });
+      topObs.observe(topList, { childList: true });
     }
   });
 })();
