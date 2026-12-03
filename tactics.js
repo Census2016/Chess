@@ -1,368 +1,512 @@
-/* tactics.js - Live Tactical Radar Overlay & Multi-Line Banner (No Outpost Highlights) */
+/* tactics.js - Tactical Radar & Motif Analyzer (Color-Accurate & Back-Rank Refined) */
 (function () {
-  const PIECE_NAMES = { P: 'Pawn', N: 'Knight', B: 'Bishop', R: 'Rook', Q: 'Queen', K: 'King' };
-  const PIECE_VALS = { P: 1, N: 3, B: 3, R: 5, Q: 9, K: 100 };
+  let radarActive = false;
 
-  const UNICODE_MAP = {
-    '♔': 'wK', '♕': 'wQ', '♖': 'wR', '♗': 'wB', '♘': 'wN', '♙': 'wP',
-    '♚': 'bK', '♛': 'bQ', '♜': 'bR', '♝': 'bB', '♞': 'bN', '♟': 'bP'
+  const PIECE_NAMES = {
+    P: 'Pawn',
+    N: 'Knight',
+    B: 'Bishop',
+    R: 'Rook',
+    Q: 'Queen',
+    K: 'King'
   };
 
-  // Exact unique path signatures from pieces.js so all 12 Cburnett SVGs resolve reliably
-  const SVG_SIGNATURES = [
-    { code: 'wK', sig: 'M22.5 11.63V6M20 8h5' },
-    { code: 'bK', sig: 'M32 29.5s8.5-4 6.03-9.65' },
-    { code: 'wQ', sig: 'M8 12a2 2 0 1 1-4 0' },
-    { code: 'bQ', sig: 'circle cx="6" cy="12" r="2.75"' },
-    { code: 'wR', sig: 'M9 39h27v-3H9v3zm3-3v-4h21v4H12zm-1-22V9' },
-    { code: 'bR', sig: 'M14 29.5v-13h17v13H14z' },
-    { code: 'wB', sig: 'M25 8a2.5 2.5 0 1 1-5 0' },
-    { code: 'bB', sig: 'stroke="#fff" stroke-linejoin="miter"' },
-    { code: 'wN', sig: 'M9.5 25.5a.5.5 0 1 1-1 0' },
-    { code: 'bN', sig: 'M24.55 10.4l-.45 1.45' },
-    { code: 'wP', sig: 'fill="#fff" stroke="#000" stroke-width="1.5" stroke-linecap="round"' },
-    { code: 'bP', sig: 'fill="#000" stroke="#000" stroke-width="1.5" stroke-linecap="round"' }
-  ];
-
-  let tacticsEnabled = false;
-
-  function sqName(r, c) {
-    return String.fromCharCode(97 + c) + (8 - r);
-  }
+  const PIECE_VALS = {
+    P: 1,
+    N: 3,
+    B: 3,
+    R: 5,
+    Q: 9,
+    K: 100
+  };
 
   function inBounds(r, c) {
     return r >= 0 && r < 8 && c >= 0 && c < 8;
   }
 
-  function identifyPieceFromEl(pieceEl) {
-    if (!pieceEl) return null;
-    const html = pieceEl.innerHTML || '';
-    if (html.includes('<svg')) {
-      for (const entry of SVG_SIGNATURES) {
-        if (html.includes(entry.sig)) {
-          return { color: entry.code[0], type: entry.code[1] };
-        }
-      }
-    }
-    const txt = (pieceEl.textContent || '').trim();
-    if (UNICODE_MAP[txt]) {
-      const code = UNICODE_MAP[txt];
-      return { color: code[0], type: code[1] };
-    }
+  function sqName(r, c) {
+    return String.fromCharCode(97 + c) + (8 - r);
+  }
+
+  function detectPieceTypeFromSVG(svgHtml) {
+    if (!svgHtml) return null;
+    if (svgHtml.includes('M22.5 11.63V6')) return 'K';
+    if (svgHtml.includes('M9 26c8.5-1.5')) return 'Q';
+    if (svgHtml.includes('M9 39h27v-3H9v3z')) return 'R';
+    if (svgHtml.includes('M9 36c3.39-.97')) return 'B';
+    if (svgHtml.includes('M22 10c10.5 1')) return 'N';
+    if (svgHtml.includes('M22.5 9c-2.21 0')) return 'P';
     return null;
   }
 
   function readBoardFromDOM() {
     const board = Array.from({ length: 8 }, () => Array(8).fill(null));
-    const sqEls = document.querySelectorAll('#chessboard .square');
-    if (sqEls.length !== 64) return null;
+    const sqMap = {};
+    const squares = document.querySelectorAll('#chessboard .square');
 
-    sqEls.forEach((sq) => {
+    squares.forEach((sq) => {
       const r = parseInt(sq.dataset.r, 10);
       const c = parseInt(sq.dataset.c, 10);
       if (isNaN(r) || isNaN(c)) return;
+      sqMap[`${r},${c}`] = sq;
+
       const pEl = sq.querySelector('.piece');
-      if (pEl) {
-        board[r][c] = identifyPieceFromEl(pEl);
+      if (!pEl) return;
+
+      // 100% reliable color detection from app.js CSS classes
+      let color = null;
+      if (pEl.classList.contains('white-piece')) color = 'w';
+      else if (pEl.classList.contains('black-piece')) color = 'b';
+      if (!color) return;
+
+      let type = null;
+      const svg = pEl.querySelector('svg');
+      if (svg) {
+        type = detectPieceTypeFromSVG(svg.innerHTML);
+      }
+      if (!type) {
+        const txt = (pEl.textContent || '').trim();
+        const uniMap = {
+          '♔': 'K', '♕': 'Q', '♖': 'R', '♗': 'B', '♘': 'N', '♙': 'P',
+          '♚': 'K', '♛': 'Q', '♜': 'R', '♝': 'B', '♞': 'N', '♟': 'P'
+        };
+        type = uniMap[txt] || null;
+      }
+
+      if (type) {
+        board[r][c] = color + type;
       }
     });
-    return board;
+
+    return { board, sqMap };
   }
 
   function getActiveTurn() {
-    const status = document.getElementById('game-status');
-    if (status && status.textContent.toLowerCase().includes('black to move')) return 'b';
+    const statusEl = document.getElementById('game-status');
+    if (statusEl && statusEl.textContent.toLowerCase().includes('black to move')) {
+      return 'b';
+    }
     return 'w';
   }
 
   function getAttackedSquares(board, r, c) {
     const p = board[r][c];
     if (!p) return [];
+    const color = p[0];
+    const type = p[1];
     const targets = [];
-    const { color, type } = p;
 
     if (type === 'P') {
       const dir = color === 'w' ? -1 : 1;
       for (const dc of [-1, 1]) {
-        if (inBounds(r + dir, c + dc)) targets.push({ r: r + dir, c: c + dc });
+        const nr = r + dir;
+        const nc = c + dc;
+        if (inBounds(nr, nc)) targets.push({ r: nr, c: nc });
       }
     } else if (type === 'N') {
       const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
       for (const [dr, dc] of jumps) {
-        if (inBounds(r + dr, c + dc)) targets.push({ r: r + dr, c: c + dc });
+        const nr = r + dr;
+        const nc = c + dc;
+        if (inBounds(nr, nc)) targets.push({ r: nr, c: nc });
       }
     } else if (type === 'K') {
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
-          if ((dr || dc) && inBounds(r + dr, c + dc)) targets.push({ r: r + dr, c: c + dc });
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr;
+          const nc = c + dc;
+          if (inBounds(nr, nc)) targets.push({ r: nr, c: nc });
         }
       }
     } else {
-      const dirs = type === 'R' ? [[-1,0],[1,0],[0,-1],[0,1]]
-                 : type === 'B' ? [[-1,-1],[-1,1],[1,-1],[1,1]]
-                 : [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+      const dirs = type === 'R'
+        ? [[-1,0],[1,0],[0,-1],[0,1]]
+        : type === 'B'
+          ? [[-1,-1],[-1,1],[1,-1],[1,1]]
+          : [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]];
+
       for (const [dr, dc] of dirs) {
-        let nr = r + dr, nc = c + dc;
+        let nr = r + dr;
+        let nc = c + dc;
         while (inBounds(nr, nc)) {
           targets.push({ r: nr, c: nc });
           if (board[nr][nc]) break;
-          nr += dr; nc += dc;
+          nr += dr;
+          nc += dc;
         }
       }
     }
     return targets;
   }
 
-  function buildAttackMap(board, color) {
-    const map = Array.from({ length: 8 }, () => Array.from({ length: 8 }, () => []));
+  function getPseudoMoves(board, r, c) {
+    const p = board[r][c];
+    if (!p) return [];
+    const color = p[0];
+    const type = p[1];
+    const moves = [];
+
+    if (type === 'P') {
+      const dir = color === 'w' ? -1 : 1;
+      const startRank = color === 'w' ? 6 : 1;
+      if (inBounds(r + dir, c) && !board[r + dir][c]) {
+        moves.push({ r: r + dir, c });
+        if (r === startRank && !board[r + 2 * dir][c]) {
+          moves.push({ r: r + 2 * dir, c });
+        }
+      }
+      for (const dc of [-1, 1]) {
+        const nr = r + dir;
+        const nc = c + dc;
+        if (inBounds(nr, nc) && board[nr][nc] && board[nr][nc][0] !== color) {
+          moves.push({ r: nr, c: nc });
+        }
+      }
+      return moves;
+    }
+
+    return getAttackedSquares(board, r, c).filter(
+      (t) => !board[t.r][t.c] || board[t.r][t.c][0] !== color
+    );
+  }
+
+  function isSquareDefendedBy(board, targetR, targetC, defenderColor, ignoreR = -1, ignoreC = -1) {
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
+        if (r === ignoreR && c === ignoreC) continue;
         const p = board[r][c];
-        if (!p || p.color !== color) continue;
-        for (const t of getAttackedSquares(board, r, c)) {
-          map[t.r][t.c].push({ r, c, piece: p });
+        if (!p || p[0] !== defenderColor) continue;
+        const attacks = getAttackedSquares(board, r, c);
+        if (attacks.some((a) => a.r === targetR && a.c === targetC)) {
+          return true;
         }
       }
     }
-    return map;
+    return false;
   }
 
-  function analyzeTactics(board, turn) {
-    const opp = turn === 'w' ? 'b' : 'w';
-    const myAttacks = buildAttackMap(board, turn);
-    const oppAttacks = buildAttackMap(board, opp);
-
-    const alerts = new Set();
-    const targets = new Set();
-    const xray = new Set();
-    const findings = [];
-    const seenKeys = new Set();
-
-    function addFinding(key, text) {
-      if (!seenKeys.has(key)) {
-        seenKeys.add(key);
-        findings.push(text);
-      }
-    }
-
-    // 1. Check Top-3 eval for forced mate sequences
-    const firstEval = document.querySelector('#top-moves-list .eval-tag');
-    if (firstEval && firstEval.textContent.includes('M')) {
-      const mateTag = firstEval.textContent.trim();
-      const isMyMate = (turn === 'w' && !mateTag.startsWith('-')) || (turn === 'b' && mateTag.startsWith('-'));
-      if (isMyMate) {
-        addFinding('forced-mate', `Forced Checkmate sequence available (${mateTag})`);
-      }
-    }
-
-    // 2. Direct Attacks: Undefended enemy pieces & winning exchanges
+  function countDefenders(board, targetR, targetC, defenderColor) {
+    let count = 0;
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = board[r][c];
-        if (!p || p.color !== opp || p.type === 'K') continue;
-        const attackers = myAttacks[r][c];
-        const defenders = oppAttacks[r][c];
+        if (!p || p[0] !== defenderColor) continue;
+        const attacks = getAttackedSquares(board, r, c);
+        if (attacks.some((a) => a.r === targetR && a.c === targetC)) {
+          count++;
+        }
+      }
+    }
+    return count;
+  }
 
-        if (attackers.length > 0 && defenders.length === 0) {
-          targets.add(`${r},${c}`);
-          attackers.forEach(a => alerts.add(`${a.r},${a.c}`));
-          const atk = attackers[0];
-          addFinding(
-            `loose-${r}-${c}`,
-            `Undefended piece: ${PIECE_NAMES[atk.piece.type]} (${sqName(atk.r, atk.c)}) can capture free ${PIECE_NAMES[p.type]} on ${sqName(r, c)}`
-          );
-        } else if (attackers.length > 0) {
-          const minAtkVal = Math.min(...attackers.map(a => PIECE_VALS[a.piece.type]));
-          if (minAtkVal < PIECE_VALS[p.type]) {
-            targets.add(`${r},${c}`);
-            const lowAtk = attackers.find(a => PIECE_VALS[a.piece.type] === minAtkVal);
-            if (lowAtk) alerts.add(`${lowAtk.r},${lowAtk.c}`);
+  function cloneBoard(board) {
+    return board.map((row) => [...row]);
+  }
+
+  function clearOverlays() {
+    document.querySelectorAll('#chessboard .square').forEach((sq) => {
+      sq.classList.remove('tac-alert', 'tac-target', 'tac-xray', 'tac-outpost');
+    });
+  }
+
+  function analyzeTactics() {
+    clearOverlays();
+    const banner = document.getElementById('tactics-banner');
+    if (!banner) return;
+
+    if (!radarActive) {
+      banner.classList.add('hidden');
+      return;
+    }
+
+    banner.classList.remove('hidden');
+    const { board, sqMap } = readBoardFromDOM();
+    const turn = getActiveTurn();
+    const opp = turn === 'w' ? 'b' : 'w';
+    const turnLabel = turn === 'w' ? 'White' : 'Black';
+
+    const findings = [];
+    const seenKeys = new Set();
+
+    function addFinding(key, text, alertSqs = [], targetSqs = [], xraySqs = []) {
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      findings.push(text);
+      alertSqs.forEach(([r, c]) => {
+        const el = sqMap[`${r},${c}`];
+        if (el) el.classList.add('tac-alert');
+      });
+      targetSqs.forEach(([r, c]) => {
+        const el = sqMap[`${r},${c}`];
+        if (el) el.classList.add('tac-target');
+      });
+      xraySqs.forEach(([r, c]) => {
+        const el = sqMap[`${r},${c}`];
+        if (el) el.classList.add('tac-xray');
+      });
+    }
+
+    // 0. Check Stockfish Top-1 evaluation for forced mate
+    const firstEval = document.querySelector('#top-moves-list .eval-tag');
+    if (firstEval) {
+      const scoreTxt = firstEval.textContent.trim();
+      const isMateForTurn =
+        (turn === 'w' && scoreTxt.startsWith('+M')) ||
+        (turn === 'b' && scoreTxt.startsWith('-M'));
+      if (isMateForTurn) {
+        const topSanEl = document.querySelector('#top-moves-list strong');
+        const bestMove = topSanEl ? topSanEl.textContent.trim() : '';
+        addFinding(
+          'forced-mate',
+          `Forced mate: ${bestMove ? bestMove + ' leads to ' : ''}${scoreTxt.replace(/[+-]/, '')}`
+        );
+      }
+    }
+
+    // 1. Direct Winning Captures & Undefended Enemy Pieces
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p || p[0] !== turn) continue;
+        const attacks = getAttackedSquares(board, r, c);
+        for (const t of attacks) {
+          const target = board[t.r][t.c];
+          if (!target || target[0] !== opp || target[1] === 'K') continue;
+
+          const defended = isSquareDefendedBy(board, t.r, t.c, opp);
+          if (!defended) {
             addFinding(
-              `win-exch-${r}-${c}`,
-              `Winning capture: ${PIECE_NAMES[lowAtk.piece.type]} (${sqName(lowAtk.r, lowAtk.c)}) attacks higher-value ${PIECE_NAMES[p.type]} on ${sqName(r, c)}`
+              `loose-${t.r}-${t.c}`,
+              `Undefended piece: ${PIECE_NAMES[p[1]]} (${sqName(r, c)}) can capture free ${PIECE_NAMES[target[1]]} on ${sqName(t.r, t.c)}`,
+              [[r, c]],
+              [[t.r, t.c]]
+            );
+          } else if (PIECE_VALS[target[1]] > PIECE_VALS[p[1]]) {
+            addFinding(
+              `win-trade-${r}-${c}-${t.r}-${t.c}`,
+              `Winning trade: ${PIECE_NAMES[p[1]]} (${sqName(r, c)}) attacks higher-value ${PIECE_NAMES[target[1]]} on ${sqName(t.r, t.c)}`,
+              [[r, c]],
+              [[t.r, t.c]]
             );
           }
         }
       }
     }
 
-    // 3. Sliding Rays: Pins, Skewers & Discovered Attacks
-    const slideDirs = [
-      { dr: -1, dc: 0, types: ['R', 'Q'] },
-      { dr: 1, dc: 0, types: ['R', 'Q'] },
-      { dr: 0, dc: -1, types: ['R', 'Q'] },
-      { dr: 0, dc: 1, types: ['R', 'Q'] },
-      { dr: -1, dc: -1, types: ['B', 'Q'] },
-      { dr: -1, dc: 1, types: ['B', 'Q'] },
-      { dr: 1, dc: -1, types: ['B', 'Q'] },
-      { dr: 1, dc: 1, types: ['B', 'Q'] }
+    // 2. Active Pins & Skewers by friendly sliders (R, B, Q)
+    const allSliderDirs = [
+      { dirs: [[-1,0],[1,0],[0,-1],[0,1]], types: ['R', 'Q'] },
+      { dirs: [[-1,-1],[-1,1],[1,-1],[1,1]], types: ['B', 'Q'] }
     ];
 
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
-        const slider = board[r][c];
-        if (!slider || slider.color !== turn) continue;
+        const p = board[r][c];
+        if (!p || p[0] !== turn) continue;
 
-        for (const d of slideDirs) {
-          if (!d.types.includes(slider.type)) continue;
-          const ray = [];
-          let nr = r + d.dr, nc = c + d.dc;
-          while (inBounds(nr, nc) && ray.length < 2) {
-            if (board[nr][nc]) ray.push({ r: nr, c: nc, p: board[nr][nc] });
-            nr += d.dr; nc += d.dc;
-          }
-          if (ray.length < 2) continue;
+        for (const group of allSliderDirs) {
+          if (!group.types.includes(p[1])) continue;
+          for (const [dr, dc] of group.dirs) {
+            let nr = r + dr;
+            let nc = c + dc;
+            let first = null;
+            let second = null;
 
-          const [first, second] = ray;
-          if (first.p.color === opp && second.p.color === opp) {
-            if (second.p.type === 'K' || PIECE_VALS[second.p.type] > PIECE_VALS[first.p.type]) {
-              alerts.add(`${r},${c}`);
-              xray.add(`${first.r},${first.c}`);
-              targets.add(`${second.r},${second.c}`);
-              const pinLabel = second.p.type === 'K' ? 'Absolute pin' : 'Relative pin';
-              addFinding(
-                `pin-${r}-${c}-${first.r}-${first.c}`,
-                `${pinLabel}: ${PIECE_NAMES[slider.type]} (${sqName(r, c)}) pins ${PIECE_NAMES[first.p.type]} (${sqName(first.r, first.c)}) to ${PIECE_NAMES[second.p.type]} (${sqName(second.r, second.c)})`
-              );
-            } else if (PIECE_VALS[first.p.type] >= 5 && PIECE_VALS[first.p.type] > PIECE_VALS[second.p.type]) {
-              alerts.add(`${r},${c}`);
-              targets.add(`${first.r},${first.c}`);
-              xray.add(`${second.r},${second.c}`);
-              addFinding(
-                `skewer-${r}-${c}-${first.r}-${first.c}`,
-                `Skewer: ${PIECE_NAMES[slider.type]} (${sqName(r, c)}) skewers ${PIECE_NAMES[first.p.type]} (${sqName(first.r, first.c)}) and ${PIECE_NAMES[second.p.type]} (${sqName(second.r, second.c)})`
-              );
+            while (inBounds(nr, nc)) {
+              const occ = board[nr][nc];
+              if (occ) {
+                if (!first) {
+                  first = { r: nr, c: nc, piece: occ };
+                } else {
+                  second = { r: nr, c: nc, piece: occ };
+                  break;
+                }
+              }
+              nr += dr;
+              nc += dc;
             }
-          } else if (first.p.color === turn && second.p.color === opp && (second.p.type === 'K' || PIECE_VALS[second.p.type] >= 3)) {
-            alerts.add(`${first.r},${first.c}`);
-            targets.add(`${second.r},${second.c}`);
-            const discLabel = second.p.type === 'K' ? 'Discovered check' : 'Discovered attack';
-            addFinding(
-              `disc-${first.r}-${first.c}-${second.r}-${second.c}`,
-              `${discLabel}: Moving ${PIECE_NAMES[first.p.type]} (${sqName(first.r, first.c)}) uncovers ${PIECE_NAMES[slider.type]} onto ${PIECE_NAMES[second.p.type]} (${sqName(second.r, second.c)})`
-            );
+
+            if (first && second && first.piece[0] === opp && second.piece[0] === opp) {
+              const v1 = PIECE_VALS[first.piece[1]];
+              const v2 = PIECE_VALS[second.piece[1]];
+              if (second.piece[1] === 'K' || v2 > v1) {
+                addFinding(
+                  `pin-${r}-${c}-${first.r}-${first.c}`,
+                  `Pin: ${PIECE_NAMES[p[1]]} (${sqName(r, c)}) pins ${PIECE_NAMES[first.piece[1]]} (${sqName(first.r, first.c)}) to ${PIECE_NAMES[second.piece[1]]}`,
+                  [[r, c]],
+                  [[second.r, second.c]],
+                  [[first.r, first.c]]
+                );
+              } else if (first.piece[1] === 'K' || (v1 >= 5 && v2 >= 3)) {
+                addFinding(
+                  `skewer-${r}-${c}-${first.r}-${first.c}`,
+                  `Skewer: ${PIECE_NAMES[p[1]]} (${sqName(r, c)}) skewers ${PIECE_NAMES[first.piece[1]]} (${sqName(first.r, first.c)}) and ${PIECE_NAMES[second.piece[1]]}`,
+                  [[r, c]],
+                  [[first.r, first.c]],
+                  [[second.r, second.c]]
+                );
+              }
+            }
           }
         }
       }
     }
 
-    // 4. One-Move Knight & Pawn Forks (including Royal Forks)
+    // 3. Discovered Attack / Double Check Potential
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const slider = board[r][c];
+        if (!slider || slider[0] !== turn) continue;
+
+        for (const group of allSliderDirs) {
+          if (!group.types.includes(slider[1])) continue;
+          for (const [dr, dc] of group.dirs) {
+            let nr = r + dr;
+            let nc = c + dc;
+            let blocker = null;
+            let behind = null;
+
+            while (inBounds(nr, nc)) {
+              const occ = board[nr][nc];
+              if (occ) {
+                if (!blocker) blocker = { r: nr, c: nc, piece: occ };
+                else { behind = { r: nr, c: nc, piece: occ }; break; }
+              }
+              nr += dr;
+              nc += dc;
+            }
+
+            if (blocker && blocker.piece[0] === turn && behind && behind.piece[0] === opp) {
+              const behindDefended = isSquareDefendedBy(board, behind.r, behind.c, opp);
+              if (behind.piece[1] === 'K' || !behindDefended || PIECE_VALS[behind.piece[1]] > PIECE_VALS[slider[1]]) {
+                addFinding(
+                  `disc-${blocker.r}-${blocker.c}-${behind.r}-${behind.c}`,
+                  `Discovered attack: Moving ${PIECE_NAMES[blocker.piece[1]]} (${sqName(blocker.r, blocker.c)}) unleashes ${PIECE_NAMES[slider[1]]} on ${PIECE_NAMES[behind.piece[1]]} (${sqName(behind.r, behind.c)})`,
+                  [[blocker.r, blocker.c]],
+                  [[behind.r, behind.c]],
+                  [[r, c]]
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 4. One-Move Fork / Double Attack Opportunities
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = board[r][c];
-        if (!p || p.color !== turn || (p.type !== 'N' && p.type !== 'P')) continue;
+        if (!p || p[0] !== turn) continue;
+        const moves = getPseudoMoves(board, r, c);
 
-        const candidates = p.type === 'N'
-          ? getAttackedSquares(board, r, c).filter(t => !board[t.r][t.c] || board[t.r][t.c].color === opp)
-          : [{ r: r + (turn === 'w' ? -1 : 1), c }].filter(t => inBounds(t.r, t.c) && !board[t.r][t.c]);
+        for (const m of moves) {
+          const sim = cloneBoard(board);
+          sim[m.r][m.c] = p;
+          sim[r][c] = null;
 
-        for (const dest of candidates) {
-          if (oppAttacks[dest.r][dest.c].length > 0 && myAttacks[dest.r][dest.c].length === 0) continue;
-          const tempBoard = board.map(row => row.slice());
-          tempBoard[dest.r][dest.c] = p;
-          tempBoard[r][c] = null;
+          const newAttacks = getAttackedSquares(sim, m.r, m.c);
+          const forked = [];
 
-          const hits = getAttackedSquares(tempBoard, dest.r, dest.c)
-            .map(t => ({ r: t.r, c: t.c, p: tempBoard[t.r][t.c] }))
-            .filter(x => x.p && x.p.color === opp && (x.p.type === 'K' || PIECE_VALS[x.p.type] >= 3));
+          for (const a of newAttacks) {
+            const victim = sim[a.r][a.c];
+            if (!victim || victim[0] !== opp) continue;
+            const victimDefended = isSquareDefendedBy(sim, a.r, a.c, opp);
+            if (victim[1] === 'K' || !victimDefended || PIECE_VALS[victim[1]] > PIECE_VALS[p[1]]) {
+              forked.push({ r: a.r, c: a.c, piece: victim });
+            }
+          }
 
-          if (hits.length >= 2) {
-            alerts.add(`${r},${c}`);
-            hits.forEach(h => targets.add(`${h.r},${h.c}`));
-            const isRoyal = hits.some(h => h.p.type === 'K');
-            const forkNames = hits.slice(0, 2).map(h => `${PIECE_NAMES[h.p.type]} (${sqName(h.r, h.c)})`).join(' & ');
+          if (forked.length >= 2) {
+            const names = forked.map((f) => `${PIECE_NAMES[f.piece[1]]} (${sqName(f.r, f.c)})`).join(' & ');
             addFinding(
-              `fork-${r}-${c}-${dest.r}-${dest.c}`,
-              `${isRoyal ? 'Royal fork' : 'Fork'} available: ${PIECE_NAMES[p.type]} to ${sqName(dest.r, dest.c)} forks ${forkNames}`
+              `fork-${r}-${c}-${m.r}-${m.c}`,
+              `Fork opportunity: ${PIECE_NAMES[p[1]]} to ${sqName(m.r, m.c)} forks ${names}`,
+              [[r, c]],
+              forked.map((f) => [f.r, f.c])
+            );
+            break;
+          }
+        }
+      }
+    }
+
+    // 5. Overloaded Enemy Defenders
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const defPiece = board[r][c];
+        if (!defPiece || defPiece[0] !== opp || defPiece[1] === 'K') continue;
+
+        const guarded = getAttackedSquares(board, r, c).filter((a) => {
+          const ally = board[a.r][a.c];
+          if (!ally || ally[0] !== opp || ally[1] === 'K') return false;
+          const underAttack = isSquareDefendedBy(board, a.r, a.c, turn);
+          return underAttack && countDefenders(board, a.r, a.c, opp) === 1;
+        });
+
+        if (guarded.length >= 2) {
+          const list = guarded.map((g) => `${PIECE_NAMES[board[g.r][g.c][1]]} (${sqName(g.r, g.c)})`).join(' & ');
+          addFinding(
+            `overload-${r}-${c}`,
+            `Overloaded defender: Enemy ${PIECE_NAMES[defPiece[1]]} (${sqName(r, c)}) is the sole guard for ${list}`,
+            [[r, c]],
+            guarded.map((g) => [g.r, g.c])
+          );
+        }
+      }
+    }
+
+    // 6. Back-Rank Mate Threat (Only if enemy King is boxed in AND active side has a Rook or Queen)
+    const enemyBackRank = opp === 'w' ? 7 : 0;
+    const pawnShieldRank = opp === 'w' ? 6 : 1;
+    let hasHeavyPiece = false;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        if (board[r][c] === turn + 'R' || board[r][c] === turn + 'Q') {
+          hasHeavyPiece = true;
+          break;
+        }
+      }
+    }
+
+    if (hasHeavyPiece) {
+      for (let c = 0; c < 8; c++) {
+        if (board[enemyBackRank][c] === opp + 'K') {
+          let escapeSquares = 0;
+          for (const dc of [-1, 0, 1]) {
+            const nc = c + dc;
+            if (!inBounds(pawnShieldRank, nc)) continue;
+            const sqPiece = board[pawnShieldRank][nc];
+            if (!sqPiece || sqPiece[0] === turn) {
+              escapeSquares++;
+            }
+          }
+          // Check if enemy has a rook/queen already guarding the back rank
+          const backRankGuarded = isSquareDefendedBy(board, enemyBackRank, c, opp);
+          if (escapeSquares === 0 && !backRankGuarded) {
+            addFinding(
+              `backrank-${enemyBackRank}-${c}`,
+              `Back-rank threat: Enemy King on ${sqName(enemyBackRank, c)} has no luft and an unguarded back rank`,
+              [],
+              [[enemyBackRank, c]]
             );
           }
         }
       }
     }
 
-    // 5. Overloaded Defenders / Deflection Targets
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const def = board[r][c];
-        if (!def || def.color !== opp || def.type === 'K') continue;
-        const guardedValuables = getAttackedSquares(board, r, c)
-          .map(t => ({ r: t.r, c: t.c, p: board[t.r][t.c] }))
-          .filter(x => x.p && x.p.color === opp && x.p.type !== 'K' && PIECE_VALS[x.p.type] >= 3 && myAttacks[x.r][x.c].length > 0);
-
-        if (guardedValuables.length >= 2) {
-          targets.add(`${r},${c}`);
-          addFinding(
-            `overload-${r}-${c}`,
-            `Overloaded defender: Enemy ${PIECE_NAMES[def.type]} (${sqName(r, c)}) guards multiple attacked pieces`
-          );
-        }
-      }
-    }
-
-    // 6. Back-Rank Mate Vulnerability
-    const oppBackRank = opp === 'w' ? 7 : 0;
-    const shieldRank = opp === 'w' ? 6 : 1;
-    for (let c = 0; c < 8; c++) {
-      const k = board[oppBackRank][c];
-      if (k && k.color === opp && k.type === 'K') {
-        const shieldCols = [c - 1, c, c + 1].filter(sc => sc >= 0 && sc < 8);
-        const boxedIn = shieldCols.every(sc => board[shieldRank][sc] && board[shieldRank][sc].color === opp && board[shieldRank][sc].type === 'P');
-        const hasHeavyPiece = board.some(row => row.some(cell => cell && cell.color === turn && (cell.type === 'R' || cell.type === 'Q')));
-        if (boxedIn && hasHeavyPiece) {
-          targets.add(`${oppBackRank},${c}`);
-          addFinding(
-            `backrank-${oppBackRank}-${c}`,
-            `Back-rank threat: Enemy King on ${sqName(oppBackRank, c)} is trapped behind its pawns`
-          );
-        }
-      }
-    }
-
-    return { alerts, targets, xray, findings };
-  }
-
-  function clearVisuals() {
-    document.querySelectorAll('#chessboard .square').forEach((sq) => {
-      sq.classList.remove('tac-alert', 'tac-target', 'tac-xray');
-    });
-  }
-
-  function renderTactics() {
-    const banner = document.getElementById('tactics-banner');
-    const btn = document.getElementById('btn-tactics');
-    if (btn) btn.classList.toggle('active', tacticsEnabled);
-
-    if (!tacticsEnabled) {
-      clearVisuals();
-      if (banner) banner.classList.add('hidden');
-      return;
-    }
-
-    const board = readBoardFromDOM();
-    if (!board) return;
-
-    const turn = getActiveTurn();
-    const turnName = turn === 'w' ? 'White' : 'Black';
-    const { alerts, targets, xray, findings } = analyzeTactics(board, turn);
-
-    document.querySelectorAll('#chessboard .square').forEach((sq) => {
-      const key = `${sq.dataset.r},${sq.dataset.c}`;
-      sq.classList.toggle('tac-alert', alerts.has(key));
-      sq.classList.toggle('tac-target', !alerts.has(key) && targets.has(key));
-      sq.classList.toggle('tac-xray', !alerts.has(key) && !targets.has(key) && xray.has(key));
-    });
-
-    if (banner) {
-      banner.classList.remove('hidden');
-      const lines = findings.length > 0
-        ? findings.slice(0, 5)
-        : ['No immediate tactical motifs available in this position.'];
-
-      const linesHtml = lines
+    if (findings.length === 0) {
+      banner.innerHTML =
+        `<div class="tac-header">⚡ Tactics (${turnLabel}):</div>` +
+        `<div class="tac-line">No immediate tactical motifs—focus on piece development &amp; coordination.</div>`;
+    } else {
+      const linesHtml = findings
+        .slice(0, 5)
         .map((item) => `<div class="tac-line">${item}</div>`)
         .join('');
-
-      banner.innerHTML = `<div class="tac-header">⚡ Tactics (${turnName}):</div>${linesHtml}`;
+      banner.innerHTML = `<div class="tac-header">⚡ Tactics (${turnLabel}):</div>${linesHtml}`;
     }
   }
 
@@ -370,25 +514,26 @@
     const btn = document.getElementById('btn-tactics');
     if (btn) {
       btn.addEventListener('click', () => {
-        tacticsEnabled = !tacticsEnabled;
-        renderTactics();
+        radarActive = !radarActive;
+        btn.classList.toggle('active', radarActive);
+        analyzeTactics();
       });
     }
 
     const boardEl = document.getElementById('chessboard');
     if (boardEl) {
-      const boardObs = new MutationObserver(() => {
-        if (tacticsEnabled) renderTactics();
+      const observer = new MutationObserver(() => {
+        if (radarActive) analyzeTactics();
       });
-      boardObs.observe(boardEl, { childList: true });
+      observer.observe(boardEl, { childList: true });
     }
 
-    const topMovesEl = document.getElementById('top-moves-list');
-    if (topMovesEl) {
-      const movesObs = new MutationObserver(() => {
-        if (tacticsEnabled) renderTactics();
+    const topList = document.getElementById('top-moves-list');
+    if (topList) {
+      const evalObserver = new MutationObserver(() => {
+        if (radarActive) analyzeTactics();
       });
-      movesObs.observe(topMovesEl, { childList: true });
+      evalObserver.observe(topList, { childList: true });
     }
   });
 })();
