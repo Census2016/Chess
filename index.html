@@ -1,1156 +1,871 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#1e1e24">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.json">
-<title>Chess Coach & Stockfish Trainer</title>
-<style>
-  :root {
-    --bg: #18181d;
-    --panel: #24242c;
-    --border: #363642;
-    --text: #f0f0f5;
-    --muted: #a0a0b0;
-    --accent: #4caf50;
-    --light-sq: #edd6b0;
-    --dark-sq: #b88762;
-    --sel-sq: rgba(255, 235, 59, 0.55);
-    --last-sq: rgba(155, 199, 0, 0.45);
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-height: 100vh;
-    padding: 8px;
-  }
-  .app { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 8px; }
-  .header {
-    display: flex; justify-content: space-between; align-items: center;
-    background: var(--panel); padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
-  }
-  .title { font-weight: 700; font-size: 1rem; }
-  .badge {
-    font-size: 0.72rem; padding: 3px 8px; border-radius: 99px;
-    background: #2e3b32; color: #81c784; font-weight: 600;
-  }
-  .badge.fallback { background: #3b3528; color: #ffd54f; }
-  .tabs { display: flex; gap: 6px; }
-  .tab {
-    flex: 1; padding: 8px; border: 1px solid var(--border); background: var(--panel);
-    color: var(--muted); border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer;
-  }
-  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .board-wrap {
-    position: relative; width: 100%; aspect-ratio: 1 / 1;
-    border-radius: 8px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,0.45);
-    user-select: none; touch-action: manipulation;
-  }
-  .board {
-    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
-    width: 100%; height: 100%;
-  }
-  .sq {
-    position: relative; display: flex; align-items: center; justify-content: center;
-    font-size: clamp(28px, 9.5vw, 46px); cursor: pointer;
-  }
-  .sq.light { background: var(--light-sq); }
-  .sq.dark { background: var(--dark-sq); }
-  .sq.selected::after, .sq.last::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-  }
-  .sq.last::after { background: var(--last-sq); }
-  .sq.selected::after { background: var(--sel-sq); }
-  .sq.hint::before {
-    content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%;
-    background: rgba(0, 0, 0, 0.25); pointer-events: none; z-index: 2;
-  }
-  .piece {
-    position: relative; z-index: 3; line-height: 1;
-    font-family: "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", serif;
-  }
-  .piece.w {
-    color: #ffffff;
-    text-shadow: -1.5px -1.5px 0 #111, 1.5px -1.5px 0 #111, -1.5px 1.5px 0 #111, 1.5px 1.5px 0 #111, 0 2px 3px rgba(0,0,0,0.5);
-  }
-  .piece.b {
-    color: #141418;
-    text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff;
-  }
-  .coord {
-    position: absolute; font-size: 10px; font-weight: 700; opacity: 0.75; pointer-events: none;
-  }
-  .coord.file { bottom: 2px; right: 3px; }
-  .coord.rank { top: 2px; left: 3px; }
-  .sq.light .coord { color: var(--dark-sq); }
-  .sq.dark .coord { color: var(--light-sq); }
-  svg.arrows {
-    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4;
-  }
-  .panel {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px; display: flex; flex-direction: column; gap: 8px;
-  }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  select, button, textarea {
-    background: #1b1b22; color: var(--text); border: 1px solid var(--border);
-    border-radius: 7px; padding: 7px 10px; font-size: 0.84rem;
-  }
-  select { flex: 1; min-width: 120px; }
-  button { cursor: pointer; font-weight: 600; transition: 0.15s; }
-  button:active { transform: scale(0.97); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .moves-list { display: flex; flex-direction: column; gap: 5px; }
-  .move-item {
-    display: flex; justify-content: space-between; align-items: center;
-    background: #1c1c23; padding: 6px 10px; border-radius: 6px; font-size: 0.85rem;
-    border-left: 4px solid #4caf50;
-  }
-  .move-item.rank2 { border-left-color: #2196f3; }
-  .move-item.rank3 { border-left-color: #ff9800; }
-  .coach-box {
-    background: #1b222c; border: 1px solid #2d3b4e; border-radius: 8px;
-    padding: 9px; font-size: 0.85rem; line-height: 1.4;
-  }
-  .status { font-size: 0.82rem; color: var(--muted); text-align: center; }
-  .hidden { display: none !important; }
-  textarea { width: 100%; min-height: 60px; font-family: monospace; font-size: 0.8rem; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a1d24" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Chess Coach & Top-3 Analyzer</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #14171d;
+      --panel: #1f242d;
+      --panel-alt: #282e3a;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --sq-light: #f0d9b5;
+      --sq-dark: #b58863;
+      --sq-sel: rgba(255, 235, 59, 0.55);
+      --sq-last: rgba(155, 199, 0, 0.45);
+      --sq-hint: rgba(34, 197, 94, 0.45);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 10px 10px 28px;
+    }
+    .app { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 10px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel); padding: 10px 12px; border-radius: 12px;
+    }
+    header h1 { font-size: 16px; margin: 0; font-weight: 700; }
+    .badge {
+      font-size: 11px; padding: 3px 8px; border-radius: 999px;
+      background: var(--panel-alt); color: var(--green); font-weight: 600;
+    }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .tab-btn {
+      padding: 9px; border: none; border-radius: 10px; background: var(--panel);
+      color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; }
+    .controls {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    }
+    select, button.ctrl {
+      background: var(--panel); color: var(--text); border: 1px solid #334155;
+      border-radius: 9px; padding: 8px 6px; font-size: 12px; font-weight: 600;
+      cursor: pointer; width: 100%;
+    }
+    button.ctrl:active { transform: scale(0.97); }
+    .board-wrap {
+      position: relative; width: 100%; aspect-ratio: 1 / 1;
+      border-radius: 10px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      user-select: none;
+    }
+    .board {
+      display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+      width: 100%; height: 100%;
+    }
+    .sq {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      font-size: clamp(28px, 9.5vw, 44px); cursor: pointer; line-height: 1;
+    }
+    .sq.light { background: var(--sq-light); }
+    .sq.dark { background: var(--sq-dark); }
+    .sq.last::after {
+      content: ""; position: absolute; inset: 0; background: var(--sq-last); pointer-events: none;
+    }
+    .sq.selected::after {
+      content: ""; position: absolute; inset: 0; background: var(--sq-sel); pointer-events: none;
+    }
+    .sq.legal::before {
+      content: ""; width: 28%; height: 28%; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.35); z-index: 2; pointer-events: none;
+    }
+    .sq.legal.capture::before {
+      width: 82%; height: 82%; background: transparent;
+      border: 4px solid rgba(15, 23, 42, 0.38);
+    }
+    .piece {
+      position: relative; z-index: 3; pointer-events: none;
+      font-family: "DejaVu Sans", "Segoe UI Symbol", "Apple Symbols", sans-serif;
+    }
+    .piece.w {
+      color: #ffffff;
+      text-shadow: -1.2px -1.2px 0 #111, 1.2px -1.2px 0 #111, -1.2px 1.2px 0 #111, 1.2px 1.2px 0 #111, 0 2px 3px rgba(0,0,0,0.4);
+    }
+    .piece.b {
+      color: #111827;
+      text-shadow: 0 0 1.5px rgba(255,255,255,0.65);
+    }
+    .coord {
+      position: absolute; font-size: 9px; font-weight: 700; opacity: 0.75; pointer-events: none; z-index: 2;
+    }
+    .coord.file { bottom: 2px; right: 3px; }
+    .coord.rank { top: 2px; left: 3px; }
+    .sq.light .coord { color: #8c6239; }
+    .sq.dark .coord { color: #f0d9b5; }
+    svg.arrows {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 4;
+    }
+    .card {
+      background: var(--panel); border-radius: 12px; padding: 11px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .status-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; font-weight: 600;
+    }
+    .moves-list { display: flex; flex-direction: column; gap: 6px; }
+    .move-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--panel-alt); padding: 8px 10px; border-radius: 8px;
+      border-left: 4px solid var(--accent); cursor: pointer; font-size: 13px;
+    }
+    .move-item.rank-1 { border-left-color: #22c55e; }
+    .move-item.rank-2 { border-left-color: #3b82f6; }
+    .move-item.rank-3 { border-left-color: #f59e0b; }
+    .move-score {
+      font-family: monospace; font-size: 12px; padding: 2px 6px;
+      border-radius: 6px; background: #14171d; color: #e2e8f0;
+    }
+    .trainer-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .coach-box {
+      background: var(--panel-alt); padding: 10px; border-radius: 8px;
+      font-size: 13px; line-height: 1.4; border-left: 3px solid var(--green);
+    }
+    .hidden { display: none !important; }
+    .promo-modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+      display: flex; align-items: center; justify-content: center; z-index: 20;
+    }
+    .promo-box {
+      background: var(--panel); padding: 16px; border-radius: 12px;
+      display: flex; gap: 12px;
+    }
+    .promo-btn {
+      font-size: 36px; width: 54px; height: 54px; border-radius: 10px;
+      border: 1px solid #475569; background: var(--panel-alt); cursor: pointer;
+    }
+    textarea.pgn-input {
+      width: 100%; background: #14171d; color: var(--text); border: 1px solid #334155;
+      border-radius: 8px; padding: 8px; font-size: 12px; min-height: 54px;
+    }
+  </style>
 </head>
 <body>
-<div class="app">
-  <div class="header">
-    <span class="title">♟ Chess Coach Pro</span>
-    <span id="engineBadge" class="badge fallback">Built-in Engine</span>
-  </div>
+  <div class="app">
+    <header>
+      <h1>♔ Chess Coach & Top-3</h1>
+      <span id="engineBadge" class="badge">Engine Ready</span>
+    </header>
 
-  <div class="tabs">
-    <button id="tabPlay" class="tab active" onclick="setTab('play')">Play & Top 3</button>
-    <button id="tabLearn" class="tab" onclick="setTab('learn')">Opening Trainer</button>
-  </div>
+    <div class="tabs">
+      <button id="tabPlay" class="tab-btn active" onclick="setTab('play')">Play & Top 3</button>
+      <button id="tabTrain" class="tab-btn" onclick="setTab('train')">Opening Trainer</button>
+    </div>
 
-  <div class="board-wrap">
-    <div id="board" class="board"></div>
-    <svg id="arrows" class="arrows" viewBox="0 0 800 800"></svg>
-  </div>
-
-  <div id="statusText" class="status">White to move</div>
-
-  <!-- PLAY & TOP 3 PANEL -->
-  <div id="playPanel" class="panel">
-    <div class="row">
-      <select id="sideSelect" onchange="changeSide()">
-        <option value="w">Play as White</option>
-        <option value="b">Play as Black</option>
+    <div class="controls">
+      <select id="sideSelect" onchange="onSideChange()" title="Play As">
+        <option value="w">Play White</option>
+        <option value="b">Play Black</option>
       </select>
-      <select id="eloSelect" onchange="updateAnalysis()">
-        <option value="800">AI: ~800 ELO (Beginner)</option>
-        <option value="1200">AI: ~1200 ELO (Casual)</option>
-        <option value="1500" selected>AI: ~1500 ELO (Club)</option>
-        <option value="1800">AI: ~1800 ELO (Strong)</option>
-        <option value="2200">AI: ~2200 ELO (Master)</option>
-        <option value="2800">AI: ~2800+ ELO (Max)</option>
+      <select id="eloSelect" onchange="onEloChange()" title="AI Estimated ELO">
+        <option value="800">800 ELO</option>
+        <option value="1100">1100 ELO</option>
+        <option value="1400" selected>1400 ELO</option>
+        <option value="1750">1750 ELO</option>
+        <option value="2100">2100 ELO</option>
+        <option value="2600">2600+ ELO</option>
       </select>
+      <button class="ctrl" onclick="flipBoard()">⇅ Flip</button>
+      <button class="ctrl" onclick="undoMove()">↶ Undo</button>
     </div>
-    <div class="row">
-      <button onclick="undoMove()">↩ Undo</button>
-      <button onclick="flipBoard()">⇅ Flip</button>
-      <button onclick="toggleArrows()"><span id="arrowBtnTxt">👁 Arrows: ON</span></button>
-      <button class="primary" onclick="resetGame()">New Game</button>
+
+    <div class="board-wrap">
+      <div id="board" class="board"></div>
+      <svg id="arrowSvg" class="arrows" viewBox="0 0 800 800"></svg>
     </div>
-    <div style="font-size:0.78rem;color:var(--muted);font-weight:600;">TOP 3 CANDIDATE MOVES</div>
-    <div id="topMoves" class="moves-list"></div>
+
+    <div id="playPanel" class="card">
+      <div class="status-bar">
+        <span id="statusText">White to move</span>
+        <button class="ctrl" style="width:auto;padding:5px 10px;" onclick="resetGame()">New Game</button>
+      </div>
+      <div id="topMoves" class="moves-list"></div>
+    </div>
+
+    <div id="trainPanel" class="card hidden">
+      <div class="trainer-row">
+        <select id="openingSelect" onchange="onOpeningChange()"></select>
+        <select id="lineSelect" onchange="startOpeningLine()"></select>
+      </div>
+      <div class="trainer-row">
+        <select id="trainModeSelect" onchange="startOpeningLine()">
+          <option value="guide">Guided Walkthrough (Arrows)</option>
+          <option value="drill">Memory Drill (No Arrows)</option>
+        </select>
+        <button class="ctrl" onclick="startOpeningLine()">↻ Restart Line</button>
+      </div>
+      <div id="coachNote" class="coach-box">Select an opening line to begin training.</div>
+      <details>
+        <summary style="font-size:12px;color:var(--muted);cursor:pointer;">+ Import Custom PGN Line</summary>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+          <input id="customName" placeholder="Opening Name (e.g. Stafford Gambit)" style="background:#14171d;color:#fff;border:1px solid #334155;border-radius:6px;padding:6px;font-size:12px;" />
+          <select id="customSide" style="padding:6px;">
+            <option value="white">You Play White</option>
+            <option value="black">You Play Black</option>
+          </select>
+          <textarea id="customMoves" class="pgn-input" placeholder="Enter moves e.g. e4 e5 Nf3 Nf6 Nxe5 Nc6"></textarea>
+          <button class="ctrl" onclick="importCustomLine()">Save Custom Line</button>
+        </div>
+      </details>
+    </div>
   </div>
 
-  <!-- OPENING TRAINER PANEL -->
-  <div id="learnPanel" class="panel hidden">
-    <div class="row">
-      <select id="openingSelect" onchange="selectOpening()"></select>
-      <select id="varSelect" onchange="startVariation()"></select>
-    </div>
-    <div class="row">
-      <select id="drillMode" onchange="startVariation()">
-        <option value="walk">Mode: Guided Walkthrough</option>
-        <option value="drill">Mode: Memory Drill (No Arrows)</option>
-      </select>
-      <button onclick="flipBoard()">⇅ Flip</button>
-      <button class="primary" onclick="startVariation()">Restart Line</button>
-    </div>
-    <div id="coachNote" class="coach-box">Select an opening above to begin step-by-step training.</div>
-    <div class="row">
-      <button onclick="toggleCustomPGN()" style="width:100%;">+ Import Custom Opening Line (PGN)</button>
-    </div>
-    <div id="pgnImporter" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
-      <input id="customName" placeholder="Opening Name (e.g., Ruy Lopez - Morphy)" style="background:#1b1b22;color:#fff;border:1px solid var(--border);border-radius:7px;padding:7px;">
-      <select id="customColor">
-        <option value="w">Train as White</option>
-        <option value="b">Train as Black</option>
-      </select>
-      <textarea id="customMoves" placeholder="Paste moves: 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6"></textarea>
-      <button class="primary" onclick="saveCustomOpening()">Save to Trainer</button>
-    </div>
+  <div id="promoModal" class="promo-modal hidden">
+    <div class="promo-box" id="promoChoices"></div>
   </div>
-</div>
 
-<script>
-// --- CHESS RULES & STATE ---
-const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-const GLYPHS = {
-  wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
-  bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟"
-};
-const VALS = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
-
-let state = {};
-let history = [];
-let selectedSq = null;
-let legalMovesCache = [];
-let flipped = false;
-let playerSide = 'w';
-let showArrows = true;
-let activeTab = 'play';
-let top3Lines = [];
-let aiTimeout = null;
-
-// --- OPENINGS DATABASE ---
-const DEFAULT_OPENINGS = [
-  {
-    name: "Vienna Gambit (White)",
-    color: "w",
-    vars: [
-      {
-        title: "Gambit Accepted (3...exf4 4. e5)",
-        moves: ["e4", "e5", "Nc3", "Nf6", "f4", "exf4", "e5", "Ng8", "Nf3", "d6", "d4"],
-        notes: [
-          "Claim the center with 1. e4.",
-          "Black mirrors in the center.",
-          "Develop the knight to control d5 and e4, preparing f4.",
-          "Black develops and attacks e4.",
-          "The Vienna Gambit! Strike at Black's center immediately.",
-          "Black accepts the pawn. Now punish the f6 knight!",
-          "Push e5! Black's knight has no good forward squares and must retreat.",
-          "Forced retreat to g8, losing huge tempo.",
-          "Develop naturally and stop ...Qh4+ checks.",
-          "Black tries to undermine your e5 wedge.",
-          "Reinforce e5 and open the dark-squared bishop to recapture f4."
-        ]
-      },
-      {
-        title: "Main Line Counter (3...d5 4. fxe5)",
-        moves: ["e4", "e5", "Nc3", "Nf6", "f4", "d5", "fxe5", "Nxe4", "Qf3", "Nxc3", "bxc3"],
-        notes: [
-          "Claim central space.",
-          "Black replies symmetrically.",
-          "Prepare the f4 break.",
-          "Black attacks e4.",
-          "Offer the f-pawn.",
-          "Black's best counterattack: striking the center immediately.",
-          "Capture on e5 to attack the f6 knight.",
-          "Black jumps into e4.",
-          "Develop the queen, eyeing f7 and pressuring the e4 knight.",
-          "Black trades knights.",
-          "Recapture toward the center, opening the b-file and supporting d4."
-        ]
-      },
-      {
-        title: "Max Lange Defense (2...Nc6 3. f4)",
-        moves: ["e4", "e5", "Nc3", "Nc6", "f4", "exf4", "Nf3", "g5", "d4"],
-        notes: [
-          "Open with the king's pawn.",
-          "Symmetrical reply.",
-          "Vienna Game setup.",
-          "Black defends e5 with the queenside knight.",
-          "Launch the Vienna Gambit anyway.",
-          "Black captures the pawn.",
-          "Prevent ...Qh4+ and develop.",
-          "Black tries to cling to the extra pawn.",
-          "Seize the full center and prepare Bxf4."
-        ]
-      }
-    ]
-  },
-  {
-    name: "Scotch Game (White)",
-    color: "w",
-    vars: [
-      {
-        title: "Classical Main Line (4...Bc5)",
-        moves: ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Bc5", "Be3", "Qf6", "c3"],
-        notes: [
-          "Control the center.",
-          "Black responds symmetrically.",
-          "Attack e5 and develop.",
-          "Defend e5.",
-          "The Scotch! Open the center immediately before Black consolidates.",
-          "Black is almost forced to take.",
-          "Recapture with a strong central knight.",
-          "Black develops aggressively, eyeing d4.",
-          "Defend the d4 knight and develop.",
-          "Black adds pressure to d4.",
-          "Solidify d4 and prepare Nd2 and Bc4."
-        ]
-      },
-      {
-        title: "Schmidt Variation (4...Nf6)",
-        moves: ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nf6", "Nxc6", "bxc6", "e5"],
-        notes: [
-          "King's pawn opening.",
-          "Symmetrical response.",
-          "Develop knight.",
-          "Defend e5.",
-          "Break open the center.",
-          "Black captures.",
-          "Recapture centrally.",
-          "Black counterattacks e4.",
-          "Trade knights to damage Black's pawn structure.",
-          "Black recaptures toward the center.",
-          "Gain space and kick Black's knight."
-        ]
-      }
-    ]
-  },
-  {
-    name: "Caro-Kann Defense (Black)",
-    color: "b",
-    vars: [
-      {
-        title: "Advance Variation (3. e5 Bf5)",
-        moves: ["e4", "c6", "d4", "d5", "e5", "Bf5", "Nf3", "e6", "Be2", "c5"],
-        notes: [
-          "White claims central space.",
-          "The Caro-Kann! Prepare ...d5 while keeping the light-squared bishop free.",
-          "White builds a two-pawn center.",
-          "Challenge White's e4 pawn directly.",
-          "White gains space with the Advance Variation.",
-          "Get the light-squared bishop outside the pawn chain BEFORE playing ...e6!",
-          "White develops.",
-          "Now close the door with ...e6, creating a rock-solid chain.",
-          "White prepares to castle.",
-          "Strike at the base of White's pawn chain."
-        ]
-      },
-      {
-        title: "Classical Variation (3. Nc3 dxe4)",
-        moves: ["e4", "c6", "d4", "d5", "Nc3", "dxe4", "Nxe4", "Bf5", "Ng3", "Bg6"],
-        notes: [
-          "White opens with e4.",
-          "Prepare d5.",
-          "White takes full center.",
-          "Strike at e4.",
-          "White defends e4.",
-          "Open the center.",
-          "White centralizes the knight.",
-          "Develop the bishop with tempo on the e4 knight.",
-          "White attacks the bishop.",
-          "Tuck the bishop safely on g6 eyeing the h7-b1 diagonal."
-        ]
-      }
-    ]
-  },
-  {
-    name: "Bishop's Opening (White)",
-    color: "w",
-    vars: [
-      {
-        title: "Berlin Defense & Urusov Gambit",
-        moves: ["e4", "e5", "Bc4", "Nf6", "d4", "exd4", "Nf3", "Nxe4", "Qxd4"],
-        notes: [
-          "Claim the center.",
-          "Black replies symmetrically.",
-          "The Bishop's Opening: target f7 immediately without blocking the f-pawn.",
-          "Black attacks e4.",
-          "Offer the Urusov Gambit pawn for rapid development.",
-          "Black takes the center pawn.",
-          "Develop and invite Black to grab a second pawn.",
-          "Black takes e4, falling behind in development.",
-          "Recapture with tempo on the knight and dominate the open lines."
-        ]
-      },
-      {
-        title: "Classical Setup (2...Bc5 3. c3)",
-        moves: ["e4", "e5", "Bc4", "Bc5", "c3", "Nf6", "d4", "exd4", "cxd4"],
-        notes: [
-          "Open with e4.",
-          "Symmetrical response.",
-          "Aim at f7.",
-          "Black mirrors your bishop.",
-          "Prepare a strong d4 push with tempo on Black's bishop.",
-          "Black develops.",
-          "Strike the center!",
-          "Black captures.",
-          "Recapture with a massive two-pawn center and attack the c5 bishop."
-        ]
-      }
-    ]
-  },
-  {
-    name: "Sicilian Defense (Black)",
-    color: "b",
-    vars: [
-      {
-        title: "Najdorf Setup (1. e4 c5)",
-        moves: ["e4", "c5", "Nf3", "d6", "d4", "cxd4", "Nxd4", "Nf6", "Nc3", "a6"],
-        notes: [
-          "White opens with e4.",
-          "The Sicilian! Fight for d4 asymmetrically from the flank.",
-          "White prepares d4.",
-          "Control e5 and open the c8 bishop.",
-          "White opens the center.",
-          "Trade a flank pawn for White's central d-pawn.",
-          "White recaptures centrally.",
-          "Develop and attack e4.",
-          "White defends e4.",
-          "The Najdorf move: stop Bb5+ and prepare ...e5 or ...b5 expansion."
-        ]
-      },
-      {
-        title: "Alapin Anti-Sicilian (2. c3)",
-        moves: ["e4", "c5", "c3", "d5", "exd5", "Qxd5", "d4", "Nf6"],
-        notes: [
-          "White plays e4.",
-          "Sicilian Defense.",
-          "White prepares d4 with a pawn.",
-          "Strike the center immediately before White builds a duo.",
-          "White captures.",
-          "Recapture centrally (White has no Nc3 to chase your queen!).",
-          "White occupies d4.",
-          "Develop and pressure d4."
-        ]
-      }
-    ]
-  },
-  {
-    name: "Italian Game (White)",
-    color: "w",
-    vars: [
-      {
-        title: "Giuoco Piano (3...Bc5 4. c3)",
-        moves: ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "c3", "Nf6", "d4", "exd4", "cxd4"],
-        notes: [
-          "Claim the center.",
-          "Symmetrical reply.",
-          "Develop and attack e5.",
-          "Defend e5.",
-          "Target f7.",
-          "Black develops actively.",
-          "Prepare d4.",
-          "Black counterattacks e4.",
-          "Break open the center.",
-          "Black captures.",
-          "Build a strong pawn center with tempo."
-        ]
-      }
-    ]
-  },
-  {
-    name: "Queen's Gambit (White)",
-    color: "w",
-    vars: [
-      {
-        title: "Queen's Gambit Declined (2...e6)",
-        moves: ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3"],
-        notes: [
-          "Control the center with the queen's pawn.",
-          "Black matches in the center.",
-          "Offer the wing pawn to distract Black's central d5 pawn.",
-          "Black declines and reinforces d5.",
-          "Add pressure to d5.",
-          "Black defends d5.",
-          "Pin the f6 knight, indirectly increasing pressure on d5.",
-          "Black unpins.",
-          "Solidify d4 and open the light-squared bishop."
-        ]
-      }
-    ]
-  },
-  {
-    name: "London System (White)",
-    color: "w",
-    vars: [
-      {
-        title: "Classic Pyramid Setup",
-        moves: ["d4", "d5", "Bf4", "Nf6", "e3", "c5", "c3", "Nc6", "Nd2"],
-        notes: [
-          "Start with d4.",
-          "Black replies d5.",
-          "Bring the dark-squared bishop out before playing e3.",
-          "Black develops.",
-          "Support d4 and open the f1 bishop.",
-          "Black challenges d4.",
-          "Complete the rock-solid London pawn triangle (c3-d4-e3).",
-          "Black develops.",
-          "Develop the knight to support e4 later."
-        ]
-      }
-    ]
-  }
-];
-
-let openings = [];
-let curOpeningIdx = 0;
-let curVarIdx = 0;
-let trainerStep = 0;
-
-function loadOpenings() {
-  const saved = JSON.parse(localStorage.getItem("custom_openings") || "[]");
-  openings = [...DEFAULT_OPENINGS, ...saved];
-  const sel = document.getElementById("openingSelect");
-  sel.innerHTML = openings.map((o, i) => `<option value="${i}">${o.name}</option>`).join("");
-  selectOpening();
-}
-
-function selectOpening() {
-  curOpeningIdx = parseInt(document.getElementById("openingSelect").value) || 0;
-  const op = openings[curOpeningIdx];
-  const vSel = document.getElementById("varSelect");
-  vSel.innerHTML = op.vars.map((v, i) => `<option value="${i}">${v.title}</option>`).join("");
-  startVariation();
-}
-
-function startVariation() {
-  curVarIdx = parseInt(document.getElementById("varSelect").value) || 0;
-  const op = openings[curOpeningIdx];
-  flipped = (op.color === 'b');
-  trainerStep = 0;
-  loadFEN(START_FEN);
-  advanceTrainerIfOpponentTurn();
-}
-
-function advanceTrainerIfOpponentTurn() {
-  const op = openings[curOpeningIdx];
-  const v = op.vars[curVarIdx];
-  const noteEl = document.getElementById("coachNote");
-  const mode = document.getElementById("drillMode").value;
-
-  if (trainerStep >= v.moves.length) {
-    noteEl.innerHTML = `<strong>Line Complete!</strong> You finished <em>${v.title}</em>. Click <b>Restart Line</b> to drill again or pick another variation.`;
-    drawArrows([]);
-    return;
-  }
-
-  if (state.turn !== op.color) {
-    const san = v.moves[trainerStep];
-    const mv = parseSAN(san);
-    if (mv) {
-      setTimeout(() => {
-        makeMove(mv);
-        trainerStep++;
-        advanceTrainerIfOpponentTurn();
-      }, 350);
-    }
-  } else {
-    const san = v.moves[trainerStep];
-    const mv = parseSAN(san);
-    const note = v.notes[trainerStep] || `Play ${san} to stay in book.`;
-    if (mode === "walk" && mv) {
-      noteEl.innerHTML = `<strong>Step ${trainerStep + 1}/${v.moves.length} — Play ${san}:</strong> ${note}`;
-      drawArrows([{ from: mv.from, to: mv.to, color: "#4caf50" }]);
-    } else {
-      noteEl.innerHTML = `<strong>Your Turn (Step ${trainerStep + 1}/${v.moves.length}):</strong> Find the next book move for ${op.color === 'w' ? 'White' : 'Black'}!`;
-      drawArrows([]);
-    }
-  }
-}
-
-function toggleCustomPGN() {
-  document.getElementById("pgnImporter").classList.toggle("hidden");
-}
-
-function saveCustomOpening() {
-  const name = document.getElementById("customName").value.trim() || "Custom Line";
-  const color = document.getElementById("customColor").value;
-  const raw = document.getElementById("customMoves").value.replace(/\d+\.(\.\.)?/g, " ").trim();
-  const tokens = raw.split(/\s+/).filter(Boolean);
-  if (tokens.length < 2) return alert("Please enter at least 2 valid SAN moves.");
-  const saved = JSON.parse(localStorage.getItem("custom_openings") || "[]");
-  saved.push({
-    name: `${name} (${color === 'w' ? 'White' : 'Black'})`,
-    color,
-    vars: [{ title: "Custom PGN Line", moves: tokens, notes: tokens.map(m => `Book move: ${m}`) }]
-  });
-  localStorage.setItem("custom_openings", JSON.stringify(saved));
-  document.getElementById("pgnImporter").classList.add("hidden");
-  loadOpenings();
-  document.getElementById("openingSelect").value = openings.length - 1;
-  selectOpening();
-}
-
-// --- STOCKFISH 19 LITE + BUILT-IN FALLBACK ENGINE ---
-let sfWorker = null;
-let sfReady = false;
-let sfLines = {};
-
-function initStockfish() {
-  try {
-    sfWorker = new Worker("stockfish-19-lite-single.js");
-    sfWorker.onmessage = (e) => {
-      const line = String(e.data || "");
-      if (line.includes("uciok")) {
-        sfReady = true;
-        const badge = document.getElementById("engineBadge");
-        badge.textContent = "Stockfish 19 Lite";
-        badge.classList.remove("fallback");
-        sfWorker.postMessage("setoption name MultiPV value 3");
-        updateAnalysis();
-      } else if (line.startsWith("info ") && line.includes(" pv ") && line.includes(" multipv ")) {
-        const mpv = parseInt((line.match(/multipv (\d+)/) || [])[1]);
-        const pv = (line.match(/ pv ([a-h1-8qrbn]+)/) || [])[1];
-        const cpMatch = line.match(/score cp (-?\d+)/);
-        const mateMatch = line.match(/score mate (-?\d+)/);
-        let scoreStr = "0.0";
-        let rawScore = 0;
-        if (mateMatch) {
-          const m = parseInt(mateMatch[1]);
-          scoreStr = `M${Math.abs(m)}`;
-          rawScore = m > 0 ? 9999 : -9999;
-        } else if (cpMatch) {
-          const cp = parseInt(cpMatch[1]) * (state.turn === 'w' ? 1 : -1);
-          rawScore = parseInt(cpMatch[1]);
-          scoreStr = (cp >= 0 ? "+" : "") + (cp / 100).toFixed(1);
-        }
-        if (mpv && pv) {
-          sfLines[mpv] = { uci: pv, scoreStr, rawScore };
-        }
-      } else if (line.startsWith("bestmove")) {
-        const ranked = [sfLines[1], sfLines[2], sfLines[3]].filter(Boolean).map(item => {
-          const mv = uciToMove(item.uci);
-          return mv ? { move: mv, san: moveToSAN(mv), score: item.scoreStr, raw: item.rawScore } : null;
-        }).filter(Boolean);
-        if (ranked.length) {
-          top3Lines = ranked;
-          renderTop3();
-          if (activeTab === 'play' && state.turn !== playerSide) {
-            triggerAIMove(ranked);
-          }
-        }
-      }
+  <script src="openings.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script>
+    const UNICODE = {
+      w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
+      b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
     };
-    sfWorker.onerror = () => { sfWorker = null; sfReady = false; };
-    sfWorker.postMessage("uci");
-  } catch (err) {
-    sfWorker = null;
-    sfReady = false;
-  }
-}
 
-function updateAnalysis() {
-  if (activeTab !== 'play') return;
-  clearTimeout(aiTimeout);
-  const moves = generateLegalMoves(state);
-  if (!moves.length) {
-    top3Lines = [];
-    renderTop3();
-    return;
-  }
-  const elo = parseInt(document.getElementById("eloSelect").value);
-  if (sfReady && sfWorker) {
-    sfLines = {};
-    const limit = elo < 2800;
-    sfWorker.postMessage(`setoption name UCI_LimitStrength value ${limit}`);
-    if (limit) sfWorker.postMessage(`setoption name UCI_Elo value ${Math.max(1320, elo)}`);
-    sfWorker.postMessage(`position fen ${toFEN(state)}`);
-    sfWorker.postMessage(`go depth ${elo >= 2200 ? 12 : 9}`);
-  } else {
-    // Built-in alpha-beta minimax fallback
-    const depth = elo >= 2200 ? 3 : 2;
-    const scored = moves.map(mv => {
-      const next = applyMoveClone(state, mv);
-      const val = -alphaBeta(next, depth - 1, -99999, 99999);
-      const wScore = state.turn === 'w' ? val : -val;
-      return {
-        move: mv,
-        san: moveToSAN(mv),
-        score: (wScore >= 0 ? "+" : "") + (wScore / 100).toFixed(1),
-        raw: val
-      };
-    }).sort((a, b) => b.raw - a.raw);
-    top3Lines = scored.slice(0, 3);
-    renderTop3();
-    if (state.turn !== playerSide) {
-      triggerAIMove(scored);
-    }
-  }
-}
+    let game = new Chess();
+    let playerColor = 'w';
+    let flipped = false;
+    let selectedSq = null;
+    let legalTargets = [];
+    let activeTab = 'play';
+    let topSuggestions = [];
+    let pendingPromo = null;
 
-function triggerAIMove(rankedMoves) {
-  const elo = parseInt(document.getElementById("eloSelect").value);
-  aiTimeout = setTimeout(() => {
-    if (state.turn === playerSide || activeTab !== 'play') return;
-    let pick = rankedMoves[0];
-    if (elo <= 900 && rankedMoves.length > 1) {
-      pick = rankedMoves[Math.floor(Math.random() * Math.min(rankedMoves.length, 4))];
-    } else if (elo <= 1300 && rankedMoves.length > 1 && Math.random() < 0.35) {
-      pick = rankedMoves[1];
-    }
-    if (pick) makeMove(pick.move);
-  }, 320);
-}
+    // Trainer state
+    let currentLine = null;
+    let lineStep = 0;
 
-// --- FAST MINIMAX FALLBACK ---
-const PST = [
-  0,0,0,0,0,0,0,0,
-  5,10,10,-20,-20,10,10,5,
-  5,-5,-10,0,0,-10,-5,5,
-  0,0,0,20,20,0,0,0,
-  5,5,10,25,25,10,5,5,
-  10,10,20,30,30,20,10,10,
-  50,50,50,50,50,50,50,50,
-  0,0,0,0,0,0,0,0
-];
+    // Stockfish worker + fallback
+    let sfWorker = null;
+    let sfReady = false;
+    let sfLines = {};
+    let sfExpectedTurn = 'w';
 
-function evalBoard(st) {
-  let score = 0;
-  for (let i = 0; i < 64; i++) {
-    const p = st.board[i];
-    if (!p) continue;
-    const type = p[1];
-    const isW = p[0] === 'w';
-    const idx = isW ? (7 - Math.floor(i / 8)) * 8 + (i % 8) : i;
-    const bonus = type === 'P' ? PST[idx] : (type === 'N' || type === 'B' ? (PST[idx] >> 1) : 0);
-    score += isW ? (VALS[type] + bonus) : -(VALS[type] + bonus);
-  }
-  return st.turn === 'w' ? score : -score;
-}
-
-function alphaBeta(st, depth, alpha, beta) {
-  if (depth === 0) return evalBoard(st);
-  const moves = generateLegalMoves(st);
-  if (!moves.length) return inCheck(st, st.turn) ? -90000 - depth : 0;
-  for (const mv of moves) {
-    const sc = -alphaBeta(applyMoveClone(st, mv), depth - 1, -beta, -alpha);
-    if (sc >= beta) return beta;
-    if (sc > alpha) alpha = sc;
-  }
-  return alpha;
-}
-
-// --- CORE CHESS ENGINE ---
-function loadFEN(fen) {
-  const [rows, turn, castling, ep] = fen.split(" ");
-  const board = Array(64).fill(null);
-  rows.split("/").forEach((r, rIdx) => {
-    let cIdx = 0;
-    for (const ch of r) {
-      if (/\d/.test(ch)) cIdx += parseInt(ch);
-      else {
-        const color = ch === ch.toUpperCase() ? 'w' : 'b';
-        board[rIdx * 8 + cIdx] = color + ch.toUpperCase();
-        cIdx++;
-      }
-    }
-  });
-  state = { board, turn, castling, ep: ep === '-' ? -1 : algToSq(ep), lastMove: null };
-  history = [];
-  selectedSq = null;
-  legalMovesCache = generateLegalMoves(state);
-  renderBoard();
-  updateStatus();
-  if (activeTab === 'play') updateAnalysis();
-}
-
-function toFEN(st) {
-  let rows = [];
-  for (let r = 0; r < 8; r++) {
-    let empty = 0, row = "";
-    for (let c = 0; c < 8; c++) {
-      const p = st.board[r * 8 + c];
-      if (!p) empty++;
-      else {
-        if (empty) { row += empty; empty = 0; }
-        row += p[0] === 'w' ? p[1] : p[1].toLowerCase();
-      }
-    }
-    if (empty) row += empty;
-    rows.push(row);
-  }
-  return `${rows.join("/")} ${st.turn} ${st.castling || '-'} ${st.ep >= 0 ? sqToAlg(st.ep) : '-'} 0 1`;
-}
-
-function sqToAlg(sq) { return String.fromCharCode(97 + (sq % 8)) + (8 - Math.floor(sq / 8)); }
-function algToSq(alg) { return (8 - parseInt(alg[1])) * 8 + (alg.charCodeAt(0) - 97); }
-
-function generatePseudoMoves(st, color) {
-  const moves = [];
-  const opp = color === 'w' ? 'b' : 'w';
-  for (let sq = 0; sq < 64; sq++) {
-    const p = st.board[sq];
-    if (!p || p[0] !== color) continue;
-    const type = p[1];
-    const r = Math.floor(sq / 8), c = sq % 8;
-    if (type === 'P') {
-      const dir = color === 'w' ? -1 : 1;
-      const startR = color === 'w' ? 6 : 1;
-      const promR = color === 'w' ? 0 : 7;
-      const f1 = (r + dir) * 8 + c;
-      if (r + dir >= 0 && r + dir < 8 && !st.board[f1]) {
-        if (r + dir === promR) ['Q','R','B','N'].forEach(pr => moves.push({ from: sq, to: f1, prom: pr }));
-        else {
-          moves.push({ from: sq, to: f1 });
-          const f2 = (r + 2 * dir) * 8 + c;
-          if (r === startR && !st.board[f2]) moves.push({ from: sq, to: f2, doublePawn: true });
-        }
-      }
-      for (const dc of [-1, 1]) {
-        if (c + dc < 0 || c + dc > 7 || r + dir < 0 || r + dir > 7) continue;
-        const cap = (r + dir) * 8 + (c + dc);
-        if ((st.board[cap] && st.board[cap][0] === opp) || cap === st.ep) {
-          if (r + dir === promR) ['Q','R','B','N'].forEach(pr => moves.push({ from: sq, to: cap, prom: pr, ep: cap === st.ep }));
-          else moves.push({ from: sq, to: cap, ep: cap === st.ep });
-        }
-      }
-    } else if (type === 'N') {
-      for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
-        const nr = r + dr, nc = c + dc;
-        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
-          const to = nr * 8 + nc;
-          if (!st.board[to] || st.board[to][0] === opp) moves.push({ from: sq, to });
-        }
-      }
-    } else if (type === 'K') {
-      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-        if (!dr && !dc) continue;
-        const nr = r + dr, nc = c + dc;
-        if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
-          const to = nr * 8 + nc;
-          if (!st.board[to] || st.board[to][0] === opp) moves.push({ from: sq, to });
-        }
-      }
-      if (color === 'w' && sq === 60) {
-        if (st.castling.includes('K') && !st.board[61] && !st.board[62]) moves.push({ from: 60, to: 62, castle: 'K' });
-        if (st.castling.includes('Q') && !st.board[59] && !st.board[58] && !st.board[57]) moves.push({ from: 60, to: 58, castle: 'Q' });
-      }
-      if (color === 'b' && sq === 4) {
-        if (st.castling.includes('k') && !st.board[5] && !st.board[6]) moves.push({ from: 4, to: 6, castle: 'k' });
-        if (st.castling.includes('q') && !st.board[3] && !st.board[2] && !st.board[1]) moves.push({ from: 4, to: 2, castle: 'q' });
-      }
-    } else {
-      const dirs = type === 'B' ? [[-1,-1],[-1,1],[1,-1],[1,1]]
-                 : type === 'R' ? [[-1,0],[1,0],[0,-1],[0,1]]
-                 : [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]];
-      for (const [dr, dc] of dirs) {
-        let nr = r + dr, nc = c + dc;
-        while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
-          const to = nr * 8 + nc;
-          if (!st.board[to]) moves.push({ from: sq, to });
-          else {
-            if (st.board[to][0] === opp) moves.push({ from: sq, to });
-            break;
+    function initEngine() {
+      try {
+        sfWorker = new Worker('stockfish-19-lite-single.js');
+        sfWorker.onmessage = (e) => {
+          const msg = typeof e.data === 'string' ? e.data : '';
+          if (msg === 'uciok') {
+            sfWorker.postMessage('setoption name MultiPV value 3');
+            sfWorker.postMessage('isready');
+          } else if (msg === 'readyok') {
+            sfReady = true;
+            document.getElementById('engineBadge').textContent = 'Stockfish 19 Lite';
+            analyzePosition();
+          } else if (msg.startsWith('info ') && msg.includes(' pv ') && msg.includes('multipv')) {
+            if (game.turn() !== sfExpectedTurn) return;
+            const mpvMatch = msg.match(/multipv (\d+)/);
+            const scoreMatch = msg.match(/score (cp|mate) (-?\d+)/);
+            const pvMatch = msg.match(/ pv ([a-h][1-8][a-h][1-8][qrbn]?)/);
+            if (mpvMatch && scoreMatch && pvMatch) {
+              const idx = parseInt(mpvMatch[1], 10);
+              const type = scoreMatch[1];
+              let val = parseInt(scoreMatch[2], 10);
+              if (game.turn() === 'b') val = -val;
+              const uci = pvMatch[1];
+              sfLines[idx] = {
+                from: uci.slice(0, 2),
+                to: uci.slice(2, 4),
+                promo: uci[4] || 'q',
+                uci,
+                scoreText: type === 'mate' ? `M${Math.abs(val)}` : (val >= 0 ? `+${(val / 100).toFixed(1)}` : (val / 100).toFixed(1)),
+                rawScore: type === 'mate' ? (val > 0 ? 9999 : -9999) : val
+              };
+              renderTop3FromSf();
+            }
+          } else if (msg.startsWith('bestmove')) {
+            if (activeTab === 'play' && game.turn() !== playerColor && !game.game_over()) {
+              const m = msg.split(' ')[1];
+              if (m && m !== '(none)') {
+                game.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] || 'q' });
+                afterMove();
+              }
+            }
           }
-          nr += dr; nc += dc;
+        };
+        sfWorker.onerror = () => {
+          sfReady = false;
+          document.getElementById('engineBadge').textContent = 'Built-in Engine';
+        };
+        sfWorker.postMessage('uci');
+      } catch (err) {
+        sfReady = false;
+        document.getElementById('engineBadge').textContent = 'Built-in Engine';
+      }
+    }
+
+    function renderTop3FromSf() {
+      const list = [sfLines[1], sfLines[2], sfLines[3]].filter(Boolean);
+      const tempGame = new Chess(game.fen());
+      topSuggestions = list.map(item => {
+        const g = new Chess(tempGame.fen());
+        const mv = g.move({ from: item.from, to: item.to, promotion: item.promo });
+        return {
+          from: item.from,
+          to: item.to,
+          promo: item.promo,
+          san: mv ? mv.san : item.uci,
+          scoreText: item.scoreText
+        };
+      });
+      renderSuggestionsUI();
+      drawArrows();
+    }
+
+    // Fallback minimax evaluator
+    const VALS = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+    function evalBoard(ch) {
+      const b = ch.board();
+      let score = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = b[r][c];
+          if (!p) continue;
+          const centerBonus = (3.5 - Math.abs(3.5 - r)) * 4 + (3.5 - Math.abs(3.5 - c)) * 4;
+          const v = VALS[p.type] + (p.type !== 'k' ? centerBonus : 0);
+          score += p.color === 'w' ? v : -v;
+        }
+      }
+      return score;
+    }
+
+    function minimax(ch, depth, alpha, beta, maxing) {
+      if (depth === 0 || ch.game_over()) return evalBoard(ch);
+      const moves = ch.moves({ verbose: true });
+      if (maxing) {
+        let best = -999999;
+        for (const m of moves) {
+          ch.move(m);
+          best = Math.max(best, minimax(ch, depth - 1, alpha, beta, false));
+          ch.undo();
+          alpha = Math.max(alpha, best);
+          if (beta <= alpha) break;
+        }
+        return best;
+      } else {
+        let best = 999999;
+        for (const m of moves) {
+          ch.move(m);
+          best = Math.min(best, minimax(ch, depth - 1, alpha, beta, true));
+          ch.undo();
+          beta = Math.min(beta, best);
+          if (beta <= alpha) break;
+        }
+        return best;
+      }
+    }
+
+    function fallbackAnalyze() {
+      const moves = game.moves({ verbose: true });
+      if (!moves.length) {
+        topSuggestions = [];
+        renderSuggestionsUI();
+        drawArrows();
+        return;
+      }
+      const isWhite = game.turn() === 'w';
+      const scored = moves.map(m => {
+        game.move(m);
+        const s = minimax(game, 1, -999999, 999999, !isWhite);
+        game.undo();
+        return { ...m, score: s };
+      });
+      scored.sort((a, b) => isWhite ? b.score - a.score : a.score - b.score);
+      topSuggestions = scored.slice(0, 3).map(m => ({
+        from: m.from,
+        to: m.to,
+        promo: m.promotion || 'q',
+        san: m.san,
+        scoreText: (m.score >= 0 ? `+${(m.score / 100).toFixed(1)}` : (m.score / 100).toFixed(1))
+      }));
+      renderSuggestionsUI();
+      drawArrows();
+    }
+
+    function analyzePosition() {
+      if (game.game_over()) {
+        topSuggestions = [];
+        renderSuggestionsUI();
+        drawArrows();
+        return;
+      }
+      if (activeTab === 'train') {
+        topSuggestions = [];
+        drawArrows();
+        return;
+      }
+      if (sfReady && sfWorker) {
+        sfLines = {};
+        sfExpectedTurn = game.turn();
+        const elo = parseInt(document.getElementById('eloSelect').value, 10);
+        sfWorker.postMessage('stop');
+        if (elo < 2500) {
+          sfWorker.postMessage('setoption name UCI_LimitStrength value true');
+          sfWorker.postMessage(`setoption name UCI_Elo value ${Math.max(1320, elo)}`);
+        } else {
+          sfWorker.postMessage('setoption name UCI_LimitStrength value false');
+        }
+        sfWorker.postMessage(`position fen ${game.fen()}`);
+        const depth = elo <= 1100 ? 6 : elo <= 1750 ? 10 : 13;
+        sfWorker.postMessage(`go depth ${depth}`);
+      } else {
+        fallbackAnalyze();
+        if (activeTab === 'play' && game.turn() !== playerColor && !game.game_over()) {
+          setTimeout(() => {
+            const elo = parseInt(document.getElementById('eloSelect').value, 10);
+            const pickIdx = elo <= 900 && topSuggestions.length > 1 ? Math.floor(Math.random() * Math.min(3, topSuggestions.length)) : 0;
+            const chosen = topSuggestions[pickIdx];
+            if (chosen) {
+              game.move({ from: chosen.from, to: chosen.to, promotion: chosen.promo });
+              afterMove();
+            }
+          }, 300);
         }
       }
     }
-  }
-  return moves;
-}
 
-function isSquareAttacked(st, sq, byColor) {
-  const pseudo = generatePseudoMoves(st, byColor);
-  return pseudo.some(m => m.to === sq && !m.castle);
-}
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+      const b = game.board();
+      const hist = game.history({ verbose: true });
+      const lastMove = hist[hist.length - 1];
 
-function inCheck(st, color) {
-  const kSq = st.board.indexOf(color + 'K');
-  return kSq >= 0 && isSquareAttacked(st, kSq, color === 'w' ? 'b' : 'w');
-}
+      for (let rIdx = 0; rIdx < 8; rIdx++) {
+        for (let cIdx = 0; cIdx < 8; cIdx++) {
+          const r = flipped ? 7 - rIdx : rIdx;
+          const c = flipped ? 7 - cIdx : cIdx;
+          const file = String.fromCharCode(97 + c);
+          const rank = 8 - r;
+          const sqName = `${file}${rank}`;
+          const isLight = (r + c) % 2 === 0;
 
-function applyMoveClone(st, mv) {
-  const b = st.board.slice();
-  const p = b[mv.from];
-  const color = p[0];
-  let castling = st.castling;
-  if (mv.ep) b[mv.to + (color === 'w' ? 8 : -8)] = null;
-  b[mv.to] = mv.prom ? color + mv.prom : p;
-  b[mv.from] = null;
-  if (mv.castle === 'K') { b[61] = 'wR'; b[63] = null; }
-  if (mv.castle === 'Q') { b[59] = 'wR'; b[56] = null; }
-  if (mv.castle === 'k') { b[5] = 'bR'; b[7] = null; }
-  if (mv.castle === 'q') { b[3] = 'bR'; b[0] = null; }
-  if (p === 'wK') castling = castling.replace(/[KQ]/g, '');
-  if (p === 'bK') castling = castling.replace(/[kq]/g, '');
-  if (mv.from === 63 || mv.to === 63) castling = castling.replace('K', '');
-  if (mv.from === 56 || mv.to === 56) castling = castling.replace('Q', '');
-  if (mv.from === 7 || mv.to === 7) castling = castling.replace('k', '');
-  if (mv.from === 0 || mv.to === 0) castling = castling.replace('q', '');
-  const ep = mv.doublePawn ? (mv.from + mv.to) >> 1 : -1;
-  return { board: b, turn: color === 'w' ? 'b' : 'w', castling, ep, lastMove: mv };
-}
+          const sqEl = document.createElement('div');
+          sqEl.className = `sq ${isLight ? 'light' : 'dark'}`;
+          if (selectedSq === sqName) sqEl.classList.add('selected');
+          if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) sqEl.classList.add('last');
+          if (legalTargets.includes(sqName)) {
+            sqEl.classList.add('legal');
+            if (b[r][c]) sqEl.classList.add('capture');
+          }
 
-function generateLegalMoves(st) {
-  const color = st.turn;
-  const opp = color === 'w' ? 'b' : 'w';
-  return generatePseudoMoves(st, color).filter(mv => {
-    if (mv.castle) {
-      if (inCheck(st, color)) return false;
-      const passSq = (mv.from + mv.to) >> 1;
-      if (isSquareAttacked(st, passSq, opp)) return false;
+          if (cIdx === 0) {
+            const rk = document.createElement('span');
+            rk.className = 'coord rank';
+            rk.textContent = rank;
+            sqEl.appendChild(rk);
+          }
+          if (rIdx === 7) {
+            const fl = document.createElement('span');
+            fl.className = 'coord file';
+            fl.textContent = file;
+            sqEl.appendChild(fl);
+          }
+
+          const piece = b[r][c];
+          if (piece) {
+            const pEl = document.createElement('span');
+            pEl.className = `piece ${piece.color}`;
+            pEl.textContent = UNICODE[piece.color][piece.type];
+            sqEl.appendChild(pEl);
+          }
+
+          sqEl.onclick = () => onSquareClick(sqName);
+          boardEl.appendChild(sqEl);
+        }
+      }
+      drawArrows();
     }
-    const next = applyMoveClone(st, mv);
-    return !inCheck(next, color);
-  });
-}
 
-function moveToSAN(mv) {
-  if (mv.castle === 'K' || mv.castle === 'k') return "O-O";
-  if (mv.castle === 'Q' || mv.castle === 'q') return "O-O-O";
-  const p = state.board[mv.from];
-  const type = p[1];
-  const cap = state.board[mv.to] || mv.ep;
-  const dest = sqToAlg(mv.to);
-  if (type === 'P') {
-    const file = sqToAlg(mv.from)[0];
-    return (cap ? file + "x" : "") + dest + (mv.prom ? "=" + mv.prom : "");
-  }
-  const sameType = legalMovesCache.filter(m => m !== mv && state.board[m.from] === p && m.to === mv.to);
-  let disamb = "";
-  if (sameType.length) {
-    const f1 = sqToAlg(mv.from)[0], r1 = sqToAlg(mv.from)[1];
-    if (!sameType.some(m => sqToAlg(m.from)[0] === f1)) disamb = f1;
-    else if (!sameType.some(m => sqToAlg(m.from)[1] === r1)) disamb = r1;
-    else disamb = f1 + r1;
-  }
-  return type + disamb + (cap ? "x" : "") + dest;
-}
+    function sqToCoords(sq) {
+      const file = sq.charCodeAt(0) - 97;
+      const rank = 8 - parseInt(sq[1], 10);
+      const col = flipped ? 7 - file : file;
+      const row = flipped ? 7 - rank : rank;
+      return { x: col * 100 + 50, y: row * 100 + 50 };
+    }
 
-function parseSAN(san) {
-  const clean = san.replace(/[+#!?]/g, "");
-  return legalMovesCache.find(m => moveToSAN(m) === clean);
-}
+    function drawArrows() {
+      const svg = document.getElementById('arrowSvg');
+      svg.innerHTML = '';
+      let arrowsToDraw = [];
 
-function uciToMove(uci) {
-  if (!uci || uci.length < 4) return null;
-  const from = algToSq(uci.slice(0, 2));
-  const to = algToSq(uci.slice(2, 4));
-  const prom = uci[4] ? uci[4].toUpperCase() : undefined;
-  return legalMovesCache.find(m => m.from === from && m.to === to && (!prom || m.prom === prom));
-}
+      if (activeTab === 'play') {
+        const colors = ['#22c55e', '#3b82f6', '#f59e0b'];
+        arrowsToDraw = topSuggestions.map((m, i) => ({
+          from: m.from, to: m.to, color: colors[i] || '#3b82f6', opacity: i === 0 ? 0.88 : 0.65
+        }));
+      } else if (activeTab === 'train' && currentLine && lineStep < currentLine.steps.length) {
+        const mode = document.getElementById('trainModeSelect').value;
+        const step = currentLine.steps[lineStep];
+        const expectedSide = currentLine.side === 'black' ? 'b' : 'w';
+        if (mode === 'guide' && game.turn() === expectedSide && step.from && step.to) {
+          arrowsToDraw = [{ from: step.from, to: step.to, color: '#22c55e', opacity: 0.9 }];
+        }
+      }
 
-// --- USER INTERACTION & RENDERING ---
-function makeMove(mv) {
-  history.push(JSON.stringify(state));
-  state = applyMoveClone(state, mv);
-  selectedSq = null;
-  legalMovesCache = generateLegalMoves(state);
-  renderBoard();
-  updateStatus();
+      arrowsToDraw.forEach((ar, idx) => {
+        const p1 = sqToCoords(ar.from);
+        const p2 = sqToCoords(ar.to);
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 1) return;
+        const ux = dx / len;
+        const uy = dy / len;
+        const startX = p1.x + ux * 18;
+        const startY = p1.y + uy * 18;
+        const endX = p2.x - ux * 26;
+        const endY = p2.y - uy * 26;
 
-  if (activeTab === 'play') {
-    updateAnalysis();
-  } else {
-    const op = openings[curOpeningIdx];
-    const v = op.vars[curVarIdx];
-    const expected = v.moves[trainerStep];
-    const prevState = JSON.parse(history[history.length - 1]);
-    const tempCache = legalMovesCache;
-    legalMovesCache = generateLegalMoves(prevState);
-    const savedState = state;
-    state = prevState;
-    const playedSAN = moveToSAN(mv);
-    state = savedState;
-    legalMovesCache = tempCache;
+        const markerId = `ah-${idx}`;
+        const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+        const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+        marker.setAttribute('id', markerId);
+        marker.setAttribute('markerWidth', '4');
+        marker.setAttribute('markerHeight', '4');
+        marker.setAttribute('refX', '2.2');
+        marker.setAttribute('refY', '2');
+        marker.setAttribute('orient', 'auto');
+        const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+        poly.setAttribute('points', '0 0, 4 2, 0 4');
+        poly.setAttribute('fill', ar.color);
+        marker.appendChild(poly);
+        defs.appendChild(marker);
+        svg.appendChild(defs);
 
-    if (playedSAN === expected) {
-      trainerStep++;
-      advanceTrainerIfOpponentTurn();
-    } else {
-      document.getElementById("coachNote").innerHTML = `<span style="color:#ff8a80;">Not quite! You played <b>${playedSAN}</b>, but the book move is <b>${expected}</b>.</span> Undoing...`;
-      setTimeout(() => {
-        state = JSON.parse(history.pop());
-        legalMovesCache = generateLegalMoves(state);
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', startX);
+        line.setAttribute('y1', startY);
+        line.setAttribute('x2', endX);
+        line.setAttribute('y2', endY);
+        line.setAttribute('stroke', ar.color);
+        line.setAttribute('stroke-width', idx === 0 ? '14' : '10');
+        line.setAttribute('stroke-linecap', 'round');
+        line.setAttribute('opacity', ar.opacity);
+        line.setAttribute('marker-end', `url(#${markerId})`);
+        svg.appendChild(line);
+      });
+    }
+
+    function onSquareClick(sq) {
+      if (game.game_over()) return;
+      if (activeTab === 'play' && game.turn() !== playerColor) return;
+      if (activeTab === 'train' && currentLine) {
+        const expectedSide = currentLine.side === 'black' ? 'b' : 'w';
+        if (game.turn() !== expectedSide) return;
+      }
+
+      if (selectedSq && legalTargets.includes(sq)) {
+        const piece = game.get(selectedSq);
+        const isPromo = piece && piece.type === 'p' && (sq[1] === '8' || sq[1] === '1');
+        if (isPromo) {
+          openPromoModal(selectedSq, sq);
+          return;
+        }
+        attemptMove(selectedSq, sq, 'q');
+        return;
+      }
+
+      const clickedPiece = game.get(sq);
+      if (clickedPiece && clickedPiece.color === game.turn()) {
+        selectedSq = sq;
+        legalTargets = game.moves({ square: sq, verbose: true }).map(m => m.to);
+      } else {
+        selectedSq = null;
+        legalTargets = [];
+      }
+      renderBoard();
+    }
+
+    function openPromoModal(from, to) {
+      pendingPromo = { from, to };
+      const box = document.getElementById('promoChoices');
+      box.innerHTML = '';
+      const turn = game.turn();
+      ['q', 'r', 'b', 'n'].forEach(t => {
+        const btn = document.createElement('button');
+        btn.className = `promo-btn piece ${turn}`;
+        btn.textContent = UNICODE[turn][t];
+        btn.onclick = () => {
+          document.getElementById('promoModal').classList.add('hidden');
+          attemptMove(pendingPromo.from, pendingPromo.to, t);
+          pendingPromo = null;
+        };
+        box.appendChild(btn);
+      });
+      document.getElementById('promoModal').classList.remove('hidden');
+    }
+
+    function attemptMove(from, to, promotion) {
+      if (activeTab === 'train' && currentLine && lineStep < currentLine.steps.length) {
+        const expected = currentLine.steps[lineStep];
+        const testGame = new Chess(game.fen());
+        const mv = testGame.move({ from, to, promotion });
+        if (!mv) return;
+        const matches = (expected.from && expected.to)
+          ? (mv.from === expected.from && mv.to === expected.to)
+          : (mv.san === expected.san);
+
+        if (!matches) {
+          selectedSq = null;
+          legalTargets = [];
+          renderBoard();
+          document.getElementById('coachNote').innerHTML =
+            `<strong>Off-book move (${mv.san}).</strong> Try playing <strong>${expected.san}</strong>. ${expected.note || ''}`;
+          return;
+        }
+        game.move({ from, to, promotion });
+        selectedSq = null;
+        legalTargets = [];
+        lineStep++;
         renderBoard();
-        updateStatus();
-      }, 900);
+        advanceTrainerOpponent();
+        return;
+      }
+
+      const mv = game.move({ from, to, promotion });
+      if (mv) afterMove();
     }
-  }
-}
 
-function onSquareClick(sq) {
-  if (activeTab === 'play' && state.turn !== playerSide) return;
-  if (activeTab === 'learn' && state.turn !== openings[curOpeningIdx].color) return;
-
-  if (selectedSq !== null) {
-    const found = legalMovesCache.find(m => m.from === selectedSq && m.to === sq && (!m.prom || m.prom === 'Q'));
-    if (found) {
-      makeMove(found);
-      return;
+    function afterMove() {
+      selectedSq = null;
+      legalTargets = [];
+      updateStatus();
+      renderBoard();
+      analyzePosition();
     }
-  }
-  const p = state.board[sq];
-  if (p && p[0] === state.turn) {
-    selectedSq = (selectedSq === sq) ? null : sq;
-  } else {
-    selectedSq = null;
-  }
-  renderBoard();
-}
 
-function renderBoard() {
-  const boardEl = document.getElementById("board");
-  boardEl.innerHTML = "";
-  const hints = selectedSq !== null ? legalMovesCache.filter(m => m.from === selectedSq).map(m => m.to) : [];
-
-  for (let i = 0; i < 64; i++) {
-    const sq = flipped ? 63 - i : i;
-    const r = Math.floor(sq / 8), c = sq % 8;
-    const div = document.createElement("div");
-    div.className = "sq " + ((r + c) % 2 === 0 ? "light" : "dark");
-    if (sq === selectedSq) div.classList.add("selected");
-    if (state.lastMove && (sq === state.lastMove.from || sq === state.lastMove.to)) div.classList.add("last");
-    if (hints.includes(sq)) div.classList.add("hint");
-
-    if (i % 8 === 0) {
-      const rk = document.createElement("span");
-      rk.className = "coord rank";
-      rk.textContent = 8 - r;
-      div.appendChild(rk);
+    function updateStatus() {
+      const el = document.getElementById('statusText');
+      if (game.in_checkmate()) {
+        el.textContent = `Checkmate! ${game.turn() === 'w' ? 'Black' : 'White'} wins`;
+      } else if (game.in_draw()) {
+        el.textContent = 'Game drawn';
+      } else {
+        el.textContent = `${game.turn() === 'w' ? 'White' : 'Black'} to move${game.in_check() ? ' (Check!)' : ''}`;
+      }
     }
-    if (i >= 56) {
-      const fl = document.createElement("span");
-      fl.className = "coord file";
-      fl.textContent = String.fromCharCode(97 + c);
-      div.appendChild(fl);
+
+    function renderSuggestionsUI() {
+      const container = document.getElementById('topMoves');
+      container.innerHTML = '';
+      if (!topSuggestions.length) {
+        container.innerHTML = '<div style="font-size:12px;color:var(--muted);">No moves available.</div>';
+        return;
+      }
+      topSuggestions.forEach((m, idx) => {
+        const div = document.createElement('div');
+        div.className = `move-item rank-${idx + 1}`;
+        div.innerHTML = `<span><strong>#${idx + 1}</strong> &nbsp; ${m.san}</span><span class="move-score">${m.scoreText}</span>`;
+        div.onclick = () => {
+          if (game.turn() === playerColor) {
+            attemptMove(m.from, m.to, m.promo);
+          }
+        };
+        container.appendChild(div);
+      });
     }
-    const p = state.board[sq];
-    if (p) {
-      const span = document.createElement("span");
-      span.className = "piece " + p[0];
-      span.textContent = GLYPHS[p];
-      div.appendChild(span);
+
+    function onSideChange() {
+      playerColor = document.getElementById('sideSelect').value;
+      flipped = playerColor === 'b';
+      renderBoard();
+      analyzePosition();
     }
-    div.onclick = () => onSquareClick(sq);
-    boardEl.appendChild(div);
-  }
-}
 
-function drawArrows(arrowList) {
-  const svg = document.getElementById("arrows");
-  svg.innerHTML = "";
-  if (!showArrows && activeTab === 'play') return;
+    function onEloChange() {
+      analyzePosition();
+    }
 
-  arrowList.forEach((a, idx) => {
-    const fVis = flipped ? 63 - a.from : a.from;
-    const tVis = flipped ? 63 - a.to : a.to;
-    const x1 = (fVis % 8) * 100 + 50, y1 = Math.floor(fVis / 8) * 100 + 50;
-    const x2 = (tVis % 8) * 100 + 50, y2 = Math.floor(tVis / 8) * 100 + 50;
-    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
-    if (!len) return;
-    const ux = dx / len, uy = dy / len;
-    const ex = x2 - ux * 26, ey = y2 - uy * 26;
-    const width = idx === 0 ? 18 : idx === 1 ? 14 : 11;
+    function flipBoard() {
+      flipped = !flipped;
+      renderBoard();
+    }
 
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("x1", x1); line.setAttribute("y1", y1);
-    line.setAttribute("x2", ex); line.setAttribute("y2", ey);
-    line.setAttribute("stroke", a.color);
-    line.setAttribute("stroke-width", width);
-    line.setAttribute("stroke-linecap", "round");
-    line.setAttribute("opacity", idx === 0 ? "0.85" : "0.65");
+    function undoMove() {
+      if (activeTab === 'train') {
+        startOpeningLine();
+        return;
+      }
+      game.undo();
+      if (game.turn() !== playerColor) game.undo();
+      afterMove();
+    }
 
-    const head = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
-    const px = -uy * (width * 1.4), py = ux * (width * 1.4);
-    head.setAttribute("points", `${x2},${y2} ${ex + px},${ey + py} ${ex - px},${ey - py}`);
-    head.setAttribute("fill", a.color);
-    head.setAttribute("opacity", idx === 0 ? "0.9" : "0.7");
+    function resetGame() {
+      game.reset();
+      playerColor = document.getElementById('sideSelect').value;
+      flipped = playerColor === 'b';
+      afterMove();
+    }
 
-    svg.appendChild(line);
-    svg.appendChild(head);
-  });
-}
+    function setTab(tab) {
+      activeTab = tab;
+      document.getElementById('tabPlay').classList.toggle('active', tab === 'play');
+      document.getElementById('tabTrain').classList.toggle('active', tab === 'train');
+      document.getElementById('playPanel').classList.toggle('hidden', tab !== 'play');
+      document.getElementById('trainPanel').classList.toggle('hidden', tab !== 'train');
+      if (tab === 'train') {
+        startOpeningLine();
+      } else {
+        resetGame();
+      }
+    }
 
-function renderTop3() {
-  const el = document.getElementById("topMoves");
-  const colors = ["#4caf50", "#2196f3", "#ff9800"];
-  el.innerHTML = top3Lines.map((item, i) => `
-    <div class="move-item rank${i + 1}" onclick="if(state.turn===playerSide) makeMove(top3Lines[${i}].move)">
-      <span><b>#${i + 1} ${item.san}</b></span>
-      <span style="font-family:monospace;font-weight:700;">${item.score}</span>
-    </div>
-  `).join("") || `<div class="status">No legal moves</div>`;
+    // Opening Trainer Logic (Fixed for Black openings)
+    function loadAllOpenings() {
+      const base = Array.isArray(window.OPENING_LIBRARY) ? [...window.OPENING_LIBRARY] : [];
+      try {
+        const saved = JSON.parse(localStorage.getItem('custom_openings_v1') || '[]');
+        if (Array.isArray(saved)) base.push(...saved);
+      } catch (e) {}
+      return base;
+    }
 
-  drawArrows(top3Lines.map((item, i) => ({
-    from: item.move.from, to: item.move.to, color: colors[i]
-  })));
-}
+    function populateOpeningSelect() {
+      const openings = loadAllOpenings();
+      const sel = document.getElementById('openingSelect');
+      sel.innerHTML = '';
+      openings.forEach((op, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `${op.name} (${op.side === 'black' ? 'Black' : 'White'})`;
+        sel.appendChild(opt);
+      });
+      onOpeningChange(false);
+    }
 
-function updateStatus() {
-  const stEl = document.getElementById("statusText");
-  const turnName = state.turn === 'w' ? "White" : "Black";
-  if (!legalMovesCache.length) {
-    stEl.textContent = inCheck(state, state.turn)
-      ? `Checkmate! ${state.turn === 'w' ? 'Black' : 'White'} wins.`
-      : "Stalemate — Draw.";
-  } else {
-    stEl.textContent = `${turnName} to move` + (inCheck(state, state.turn) ? " (Check!)" : "");
-  }
-}
+    function onOpeningChange(autoStart = true) {
+      const openings = loadAllOpenings();
+      const op = openings[parseInt(document.getElementById('openingSelect').value, 10)];
+      const lineSel = document.getElementById('lineSelect');
+      lineSel.innerHTML = '';
+      if (!op) return;
+      op.lines.forEach((ln, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = ln.title;
+        lineSel.appendChild(opt);
+      });
+      if (autoStart) startOpeningLine();
+    }
 
-function setTab(tab) {
-  activeTab = tab;
-  document.getElementById("tabPlay").classList.toggle("active", tab === 'play');
-  document.getElementById("tabLearn").classList.toggle("active", tab === 'learn');
-  document.getElementById("playPanel").classList.toggle("hidden", tab !== 'play');
-  document.getElementById("learnPanel").classList.toggle("hidden", tab !== 'learn');
-  if (tab === 'play') {
-    flipped = (playerSide === 'b');
-    loadFEN(START_FEN);
-  } else {
-    startVariation();
-  }
-}
+    function startOpeningLine() {
+      const openings = loadAllOpenings();
+      const op = openings[parseInt(document.getElementById('openingSelect').value, 10)];
+      if (!op) return;
+      const ln = op.lines[parseInt(document.getElementById('lineSelect').value, 10)];
+      if (!ln) return;
 
-function changeSide() {
-  playerSide = document.getElementById("sideSelect").value;
-  flipped = (playerSide === 'b');
-  resetGame();
-}
+      currentLine = { side: op.side || 'white', title: ln.title, steps: ln.steps };
+      lineStep = 0;
+      game.reset();
+      selectedSq = null;
+      legalTargets = [];
 
-function resetGame() {
-  clearTimeout(aiTimeout);
-  loadFEN(START_FEN);
-}
+      // Automatically align board perspective with the opening's color
+      playerColor = currentLine.side === 'black' ? 'b' : 'w';
+      flipped = playerColor === 'b';
+      document.getElementById('sideSelect').value = playerColor;
 
-function undoMove() {
-  clearTimeout(aiTimeout);
-  if (history.length >= 2) {
-    history.pop();
-    state = JSON.parse(history.pop());
-  } else if (history.length === 1) {
-    state = JSON.parse(history.pop());
-  }
-  selectedSq = null;
-  legalMovesCache = generateLegalMoves(state);
-  renderBoard();
-  updateStatus();
-  updateAnalysis();
-}
+      renderBoard();
+      advanceTrainerOpponent();
+    }
 
-function flipBoard() {
-  flipped = !flipped;
-  renderBoard();
-  if (activeTab === 'play') renderTop3();
-}
+    function advanceTrainerOpponent() {
+      if (!currentLine) return;
+      const userTurn = currentLine.side === 'black' ? 'b' : 'w';
 
-function toggleArrows() {
-  showArrows = !showArrows;
-  document.getElementById("arrowBtnTxt").textContent = `👁 Arrows: ${showArrows ? 'ON' : 'OFF'}`;
-  renderTop3();
-}
+      // Auto-play opponent moves (including White's 1st move when practicing Black)
+      if (lineStep < currentLine.steps.length && game.turn() !== userTurn) {
+        const oppStep = currentLine.steps[lineStep];
+        setTimeout(() => {
+          const mv = (oppStep.from && oppStep.to)
+            ? game.move({ from: oppStep.from, to: oppStep.to, promotion: 'q' })
+            : game.move(oppStep.san);
+          if (mv) {
+            lineStep++;
+            renderBoard();
+            updateTrainerPrompt();
+          }
+        }, 280);
+      } else {
+        updateTrainerPrompt();
+      }
+    }
 
-// --- INIT ---
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
-}
-loadOpenings();
-initStockfish();
-loadFEN(START_FEN);
-</script>
+    function updateTrainerPrompt() {
+      const noteEl = document.getElementById('coachNote');
+      if (!currentLine) return;
+      if (lineStep >= currentLine.steps.length) {
+        noteEl.innerHTML = `<strong>Line Complete!</strong> You finished <em>${currentLine.title}</em>. Tap Restart Line or choose another variation.`;
+        drawArrows();
+        return;
+      }
+      const step = currentLine.steps[lineStep];
+      const mode = document.getElementById('trainModeSelect').value;
+      if (mode === 'guide') {
+        noteEl.innerHTML = `<strong>Your Move: ${step.san}</strong><br/>${step.note || 'Follow the green arrow on the board.'}`;
+      } else {
+        noteEl.innerHTML = `<strong>Your Turn (Drill Mode):</strong> Play the next book move from memory.`;
+      }
+      drawArrows();
+    }
+
+    function importCustomLine() {
+      const name = document.getElementById('customName').value.trim();
+      const side = document.getElementById('customSide').value;
+      const raw = document.getElementById('customMoves').value.trim();
+      if (!name || !raw) return;
+
+      const tokens = raw.replace(/\d+\.+/g, '').trim().split(/\s+/);
+      const temp = new Chess();
+      const steps = [];
+      for (const tok of tokens) {
+        const mv = temp.move(tok, { sloppy: true });
+        if (!mv) break;
+        steps.push({ san: mv.san, from: mv.from, to: mv.to, note: 'Custom imported book move.' });
+      }
+      if (!steps.length) return;
+
+      const saved = JSON.parse(localStorage.getItem('custom_openings_v1') || '[]');
+      saved.push({ name, side, lines: [{ title: 'Custom Line', steps }] });
+      localStorage.setItem('custom_openings_v1', JSON.stringify(saved));
+      document.getElementById('customName').value = '';
+      document.getElementById('customMoves').value = '';
+      populateOpeningSelect();
+      document.getElementById('openingSelect').selectedIndex = document.getElementById('openingSelect').options.length - 1;
+      onOpeningChange(true);
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+
+    populateOpeningSelect();
+    renderBoard();
+    initEngine();
+    setTimeout(() => { if (!sfReady) analyzePosition(); }, 600);
+  </script>
 </body>
 </html>
