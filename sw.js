@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chess-coach-pwa-v8';
+const CACHE_NAME = 'chess-coach-pwa-v10';
 const CORE_ASSETS = [
   './',
   './index.html',
