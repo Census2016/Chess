@@ -1,22 +1,25 @@
 {
-  "name": "Chess Top-3 Coach",
-  "short_name": "ChessCoach",
-  "description": "Lightweight chess game and move coach showing the top 3 candidate moves with board arrows.",
+  "name": "Chess Coach & Stockfish Trainer",
+  "short_name": "Chess Coach",
+  "description": "Lightweight mobile chess trainer with Stockfish 19 Lite top-3 move arrows and interactive opening drills.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#1e293b",
   "orientation": "portrait",
+  "background_color": "#1a1816",
+  "theme_color": "#1a1816",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%231e293b'/%3E%3Ctext x='96' y='138' font-size='120' text-anchor='middle' fill='%23ffffff'%3E%E2%99%9E%3C/text%3E%3C/svg%3E",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%232c251f'/%3E%3Crect x='32' y='32' width='448' height='448' rx='72' fill='none' stroke='%23d4a359' stroke-width='16'/%3E%3Ctext x='256' y='365' font-size='320' text-anchor='middle' fill='%23ffffff' stroke='%23111111' stroke-width='10' font-family='serif'%3E%E2%99%98%3C/text%3E%3C/svg%3E",
       "sizes": "192x192",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     },
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%231e293b'/%3E%3Ctext x='256' y='368' font-size='320' text-anchor='middle' fill='%23ffffff'%3E%E2%99%9E%3C/text%3E%3C/svg%3E",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%232c251f'/%3E%3Crect x='32' y='32' width='448' height='448' rx='72' fill='none' stroke='%23d4a359' stroke-width='16'/%3E%3Ctext x='256' y='365' font-size='320' text-anchor='middle' fill='%23ffffff' stroke='%23111111' stroke-width='10' font-family='serif'%3E%E2%99%98%3C/text%3E%3C/svg%3E",
       "sizes": "512x512",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }
